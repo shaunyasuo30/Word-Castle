@@ -1,3 +1,5 @@
+import { lightRig } from './lighting'
+import { masonry } from './masonry'
 import { BATTLEMENTS } from '../game/config'
 import { useEffect, useMemo } from 'react'
 import {
@@ -10,8 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // Bake the stationary scenery into a single vertex-coloured mesh.
 function landscape(day: boolean) {
   const parts: BufferGeometry[] = []
-  const stone = day ? '#ffe1bb' : '#656895'
-  const trim = day ? '#fff1cb' : '#c3b7d8'
+  const {stone,cap:trim} = day ? lightRig.day : lightRig.night
   const roof = day ? '#175580' : '#24224b'
   const gold = '#ffbf50'
   function add(shape: BufferGeometry, tint: string, x: number, y: number, z: number) {
@@ -40,6 +41,7 @@ function landscape(day: boolean) {
     const ring = (y: number, width: number, height: number, color: string) =>
       add(new CylinderGeometry(width, width, height, 10), color, x, y, z)
     ring(h / 2 - 1, r, h + 2, stone)
+    ring(h - .51, r * 1.035, .15, day ? '#bd957e' : '#42466c')
     ring(h - .36, r * 1.09, .16, trim)
     ring(h - .23, r * 1.1, .08, gold)
     ring(h, r * 1.16, .36, trim)
@@ -58,9 +60,15 @@ function landscape(day: boolean) {
       const top = k === 2 ? 0 : base - .55 * r
       add(new CylinderGeometry(top, base, .9 * r, 10), k === 1 ? (day ? '#3683a0' : '#454883') : roof,
         x, h + r * (.45 + k * .9) + .16, z)
+      for (let j=1;j<=2;j++) {
+        const f = j/3
+        const radius=base+(top-base)*f
+        ring(h+r*(k+f)*.9+.16,radius+.006,.022,day?'#184069':'#202146')
+      }
       ring(h + r * k * .9 + .16, base, .055, k === 0 ? gold : '#6591b5')
       ring(h + r * k * .9 + .1, base*.99, .07, '#19264a')
     }
+    ring(h-1.91,r*1.035,.08,day?'#a87662':'#343258')
     ring(h - 1.8, r * 1.04, .12, trim)
     ring(h + 2.8 * r, .038, 1.55, gold)
     add(new OctahedronGeometry(.14), gold, x, h + 2.8 * r + .76, z)
@@ -140,29 +148,25 @@ function landscape(day: boolean) {
         x+.97*Math.cos(a),.17+.97*Math.sin(a),-9)
     }
   }
-  for (let row = 0; row < 4; row++) {
+  block(0,-.54,5,22,1.11,.82,day?'#886454':'#393555')
+  for (let row = 1; row < 4; row++) {
     for (let i = -12; i <= 12; i++) {
-      if (row === 0 && BATTLEMENTS.includes(i)) continue
       block(i * .9 + row % 2 * .45, .21 - row * .38, 5, .885, .37, .85,
         (i + row) % 3 ? stone : day ? '#d8b28d' : '#8077a9')
     }
   }
-  // The centre four sections are destructible meshes outside the scenery cache.
-  block(0,.47,5,.9,.15,1,trim)
-  for (const side of [-1,1]) block(side*6.625,.47,5,8.75,.15,1,trim)
   for (let i = -12; i <= 12; i++) {
-    if (!i || BATTLEMENTS.includes(i)) continue
-    block(i * .85, .73, 5, .49, .39, .78, stone)
-    block(i * .85, .94, 5, .54, .08, .84, trim)
+    if (!BATTLEMENTS.includes(i)) parts.push(masonry(i,day).translate(i*.85,0,5))
   }
   return mergeGeometries(parts)
 }
 
 export default function RoyalCastle({ day }: { day: boolean }) {
+  const rig = day ? lightRig.day : lightRig.night
   const scenery = useMemo(() => landscape(day), [day])
   useEffect(() => () => scenery.dispose(), [scenery])
   return <>
-    <fog attach="fog" args={[day ? '#ffe5c5' : '#b27cb1', 13, 38]} />
+    <fog attach="fog" args={[rig.mist,rig.near,rig.far]} />
     <mesh>
       <primitive object={scenery} attach="geometry" />
       <meshLambertMaterial vertexColors flatShading />

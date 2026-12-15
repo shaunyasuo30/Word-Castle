@@ -6,7 +6,7 @@ import { runSession, type DrawScene } from './sessionLoop'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function setup(draw: DrawScene) {
+function setup(draw: DrawScene, quality:{current:'eco'|'high'|'auto'}={current:'auto'}) {
   let tick: FrameRequestCallback
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { tick = cb; return 1 })
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
@@ -16,7 +16,7 @@ function setup(draw: DrawScene) {
   const stop = runSession(engine, theme, scene, () => {
     scene.current = null
     engine.pause()
-  })
+  },quality)
   engine.begin()
   let now = 0
   const frames = (count: number, dt = 50) => {
@@ -86,5 +86,38 @@ it('can finish the same word once after the renderer fails during typing', () =>
   frames(80)
   expect(engine.state).toBe('VICTORY')
   expect(engine.onFinish).toHaveBeenCalledTimes(1)
+  stop()
+})
+
+it('draws fewer frames without slowing the simulation or losing a paused quality change',()=>{
+  const draw=vi.fn()
+  const quality:{current:'eco'|'high'}={current:'eco'}
+  const {engine,frames,stop}=setup(draw,quality)
+  frames(240,1000/60)
+  expect(engine.state).toBe('PLAYING')
+  expect(stop.metrics.updates).toBe(239)
+  expect(stop.metrics.draws).toBeLessThan(150)
+  expect(draw.mock.lastCall?.[0]).toMatchObject({cacheBackground:true,density:.4,dpr:1})
+  engine.pause()
+  const y=engine.wordY
+  quality.current='high'
+  frames(2)
+  expect(engine.wordY).toBe(y)
+  expect(draw.mock.lastCall?.[0]).toMatchObject({cacheBackground:false,density:1,dpr:1.5})
+  stop()
+})
+
+it('does not skip the next scheduled eco frame after an early hit',()=>{
+  const draw=vi.fn()
+  const {engine,frames,stop}=setup(draw,{current:'eco'})
+  engine.state='PLAYING'
+  engine.word={word:'cat',id:'cat',meaning:''}
+  engine.wordNumber=1
+  frames(1,8)
+  engine.hitTimer=.2
+  frames(1,8)
+  expect(draw).toHaveBeenCalledTimes(2)
+  frames(3,8)
+  expect(draw).toHaveBeenCalledTimes(3)
   stop()
 })

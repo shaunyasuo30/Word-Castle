@@ -1,3 +1,5 @@
+import { masonry } from './masonry'
+import { lightRig } from './lighting'
 import { BATTLEMENTS } from '../game/config'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -65,12 +67,19 @@ function Firelight({ side, night }: { side: number; night: boolean }) {
   </mesh>
 }
 
-function Scene({ theme, connect, onFailure }: SceneProps) {
-  const { gl, advance, size, scene, camera } = useThree()
+type Props = SceneProps & { onRender?: (renderer: import('three').WebGLRenderer) => void }
+
+function Scene({ theme, shakeEnabled=true, connect, onFailure, onRender }: Props) {
+  const rig = lightRig[theme]
+  const blocks = useMemo(()=>BATTLEMENTS.map(i=>masonry(i,theme==='day')),[theme])
+  useLayoutEffect(()=>()=>blocks.forEach(b=>b.dispose()),[blocks])
+  const { gl, advance, size, scene, camera, setDpr } = useThree()
   const frame = useRef<ActorFrame>({time:0,pose:null,recoil:0,aim:0})
   const terrain = useRef<Group>(null)
   const actors = useRef<Group>(null)
   const cache = useRef<WebGLRenderTarget | null>(null)
+  const allowShake = useRef(shakeEnabled)
+  useLayoutEffect(()=>{ allowShake.current=shakeEnabled },[shakeEnabled])
   const dirty = useRef(true)
   const damage = useRef<Group>(null)
 
@@ -78,16 +87,26 @@ function Scene({ theme, connect, onFailure }: SceneProps) {
   useLayoutEffect(() => {
     const canvas = gl.domElement
     canvas.addEventListener('webglcontextlost', onFailure)
-    const draw: DrawScene = ({ time, pose, engine, reduced, cacheBackground }) => {
+    const draw: DrawScene = ({ time, pose, engine, reduced, cacheBackground, dpr=1.5, density=1 }) => {
+      const ratio=Math.min(dpr,Math.max(1,window.devicePixelRatio || 1))
+      if (gl.getPixelRatio()!==ratio) {
+        setDpr(ratio)
+        dirty.current=true
+      }
+      if (!cacheBackground && cache.current) {
+        scene.background=null
+        cache.current.dispose()
+        cache.current=null
+      }
       const { aimAngle: aim } = engine
-      frame.current = { time, pose, recoil: reduced ? 0 : engine.recoil/.16, aim, engine, reduced }
+      frame.current = { time, pose, recoil: reduced ? 0 : engine.recoil/.16, aim, engine, reduced, density }
       damage.current?.children.forEach((item, i) => {
         const broken = engine.breaches.includes(BATTLEMENTS[i])
         item.children[0].visible = !broken
         item.children[1].visible = broken
       })
-      const kick = reduced ? 0 : engine.shake ** 2
-      canvas.style.transform = kick ? `translate(${22*kick*Math.sin(time*96)}px,${16*kick*Math.cos(time*73)}px) scale(${1+.07*kick})` : ''
+      // Capture only the neutral view. Jitter the projection, never the DOM canvas.
+      if (camera.view?.enabled) camera.clearViewOffset()
       if (terrain.current && actors.current) {
         if (cacheBackground && (dirty.current || !cache.current)) {
           const {width, height} = canvas
@@ -105,7 +124,16 @@ function Scene({ theme, connect, onFailure }: SceneProps) {
         terrain.current.visible = !cacheBackground
         actors.current.visible = true
       }
+      const kick = reduced || !allowShake.current ? 0 : engine.shake**2
+      const dx = 16*kick*Math.sin(time*96)
+      const dy = 12*kick*Math.cos(time*73)
+      const width = 620*canvas.clientWidth/Math.max(1,canvas.clientHeight)
+      if (kick && width) camera.setViewOffset(width,620,-dx,-dy,width,620)
+      if (cacheBackground && cache.current && width) {
+        cache.current.texture.offset.set(-dx/width,dy/620)
+      }
       advance(time, false)
+      onRender?.(gl)
     }
     advance(0, false)
     connect(draw)
@@ -116,7 +144,7 @@ function Scene({ theme, connect, onFailure }: SceneProps) {
       cache.current = null
       connect(null)
     }
-  }, [gl, advance, connect, onFailure, camera, scene])
+  }, [gl, setDpr, advance, connect, onFailure, camera, scene, onRender])
 
   useLayoutEffect(() => {
     dirty.current = true
@@ -138,17 +166,13 @@ function Scene({ theme, connect, onFailure }: SceneProps) {
       {theme === 'night' && <pointLight position={[0,.6,.48]} color="#ff9742" intensity={6} distance={3.6} />}
     </group>)}
     </group>
-    <hemisphereLight args={[theme === 'day' ? '#fff8e0' : '#d9dcff', '#bc91b3', theme === 'day' ? 1.85 : 1.22]} />
-    <directionalLight position={[-7,9,4]} intensity={theme === 'day' ? 2 : 1.25} color={theme === 'day' ? '#fff1cf' : '#f0cbff'} />
+    <hemisphereLight args={[rig.sky,rig.ground,rig.fill]} />
+    <directionalLight position={[7,9,5]} intensity={rig.power} color={rig.key} />
+    <directionalLight position={[4,5,-9]} intensity={rig.back} color={rig.edge} />
     <group ref={actors}>
     <group ref={damage}>
-      {BATTLEMENTS.map(i => <group key={i} position={[i*.85,0,5]}>
-        <group>
-          <mesh position={[i*.05,.21,0]}><boxGeometry args={[.885,.37,.85]}/><meshLambertMaterial color={theme==='day'?'#ffe1bb':'#656895'}/></mesh>
-          <mesh position={[i*.05,.47,0]}><boxGeometry args={[.9,.15,1]}/><meshLambertMaterial color={theme==='day'?'#fff1cb':'#c3b7d8'}/></mesh>
-          <mesh position-y={.73}><boxGeometry args={[.49,.39,.78]} /><meshLambertMaterial color={theme==='day'?'#ffe1bb':'#656895'} /></mesh>
-          <mesh position-y={.94}><boxGeometry args={[.54,.08,.84]} /><meshLambertMaterial color={theme==='day'?'#fff1cb':'#c3b7d8'} /></mesh>
-        </group>
+      {BATTLEMENTS.map((i,index) => <group key={i} position={[i*.85,0,5]}>
+        <mesh geometry={blocks[index]}><meshLambertMaterial vertexColors flatShading /></mesh>
         <group visible={false}>
           {[-1,0,1].map(k => <mesh key={k} position={[k*.26+i*.05,.07,k*.12]} scale={[.23,k===1?.28:.14,.32]} rotation-z={k*.42}>
             <icosahedronGeometry args={[1,0]}/><meshLambertMaterial color={k===0?'#36283b':'#76616b'} flatShading />
@@ -158,13 +182,13 @@ function Scene({ theme, connect, onFailure }: SceneProps) {
         </group>
       </group>)}
     </group>
-    <Actors frame={frame} />
+    <Actors frame={frame} night={theme==='night'} />
     <Battle frame={frame} />
     </group>
   </>
 }
 
-export default function GameScene(props: SceneProps) {
+export default function GameScene(props: Props) {
   return <Canvas frameloop="never" dpr={[1, 1.5]}
     camera={{ position: [0, 4, 12], rotation: [-Math.atan(1 / 6), 0, 0], fov: 45, near: .1, far: 60 }}
     gl={{ alpha: true, antialias: true, toneMapping: NoToneMapping }}

@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { GET as translate } from './api/translate'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  build: mode === 'graphics' ? { outDir: 'node_modules/.cache/word-castle-graphics', rollupOptions: { input: 'graphics.html' } } : {},
   plugins: [react(), {
     name: 'local-translation-endpoint',
     configureServer(server) {
@@ -23,4 +24,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

@@ -6,6 +6,7 @@ const GameScene = lazy(() => import('../game3d/GameScene'))
 
 export interface SceneProps {
   theme: Theme
+  shakeEnabled?: boolean
   connect: (draw: DrawScene | null) => void
   onFailure: () => void
 }

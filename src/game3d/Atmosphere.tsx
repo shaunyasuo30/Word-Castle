@@ -1,15 +1,17 @@
+import { lightRig } from './lighting'
 import { useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Color } from 'three'
 
 export default function Atmosphere({ day }: { day: boolean }) {
+  const rig = day ? lightRig.day : lightRig.night
   const aspect = useThree(state => state.size.width / state.size.height)
   const uniforms = useMemo(() => ({
     time: { value: 0 },
-    shallows: { value: new Color(day ? '#42bebd' : '#1c3578') },
-    deep: { value: new Color(day ? '#8cdce7' : '#987ac6') },
-    sparkle: { value: new Color(day ? '#fffce0' : '#ffe6bd') },
-  }), [day])
+    shallows: { value: new Color(rig.shallows) },
+    deep: { value: new Color(rig.deep) },
+    sparkle: { value: new Color(rig.sparkle) },
+  }), [rig])
   useFrame(({ clock }) => { uniforms.time.value = clock.elapsedTime })
   return <>
     <mesh frustumCulled={false} renderOrder={-10}>
@@ -26,27 +28,36 @@ export default function Atmosphere({ day }: { day: boolean }) {
           varying vec2 vUv;
           void main(){
             vec2 p = vec2(vUv.x*3.,1.-vUv.y);
-            vec3 top = daylight ? vec3(.022,.185,.60) : vec3(.002,.005,.035);
-            vec3 mid = daylight ? vec3(.12,.57,.88) : vec3(.02,.037,.26);
-            vec3 horizon = daylight ? vec3(1.,.81,.52) : vec3(.49,.16,.44);
+            vec3 top = daylight ? vec3(.018,.135,.46) : vec3(.002,.005,.035);
+            vec3 mid = daylight ? vec3(.15,.60,.92) : vec3(.02,.037,.26);
+            vec3 horizon = daylight ? vec3(1.,.81,.52) : vec3(.41,.16,.37);
             vec3 sky = mix(top,mid,smoothstep(0.,.29,p.y));
             sky = mix(sky,horizon,smoothstep(.20,.54,p.y));
             if (!daylight) {
               float arc = .08+.063*sin(p.x*6.)+.037*sin(p.x*12.);
-              float curtain = exp(-abs(p.y-arc)*20.)*(.56+.38*cos(p.x*23.)+.06*sin(p.x*973.));
-              sky += vec3(.02,.22,.19)*curtain;
+              float curtain = exp(-abs(p.y-arc)*14.)*(.56+.38*cos(p.x*23.)+.06*sin(p.x*973.));
+              sky += vec3(.013,.16,.17)*curtain;
             }
             float d = distance(p,vec2(1.85,.144));
             sky += (daylight ? vec3(.9,.6,.22) : vec3(.28,.35,.5))*exp(-d*10.);
             float radius = daylight ? .054 : .067;
+            float ring = exp(-abs(d-radius*1.29)*145.);
+            sky += vec3(.09,.073,.045)*ring;
+            if (daylight && d > radius-.002 && d < .55) {
+              vec2 v = p-vec2(1.85,.144);
+              float theta = atan(v.y,v.x);
+              float rays = pow(.5+.5*sin(theta*23.+sin(theta*7.)*2.),5.);
+              sky += vec3(.15,.094,.032)*rays*exp(-d*5.)*(1.-smoothstep(.38,.55,d));
+            }
             sky = mix(vec3(1.,.95,.76),sky,smoothstep(radius-.002,radius+.002,d));
-            for(int i=0;i<10;i++){
+            if (p.y > .11 && p.y < .41) for(int i=0;i<10;i++){
               float k=float(i);
               vec2 c=vec2(.3+k*.28+.11*sin(k*33.),.26+.092*cos(k*4.4));
               vec2 q=(p-c)*vec2(6.+2.*sin(k),21.);
-              float cloud=length(q)+.17*sin(12.*q.x+k)+.07*cos(23.*q.x);
+              if (abs(q.x)>1.5) continue;
+              float cloud=min(length(q),min(length(q-vec2(-.74,.21))+.34,length(q-vec2(.64,.21))+.21));
               float a=(1.-smoothstep(.92,1.,cloud))*(1.-smoothstep(-1.,.04,q.y));
-              sky=mix(sky,daylight ? vec3(1.,.98,.91) : vec3(.46,.28,.64),a*(daylight?.64:.23));
+              sky=mix(sky,daylight ? vec3(1.,.98,.91) : vec3(.46,.28,.64),a*(daylight?.52:.16));
             }
             gl_FragColor=vec4(sky,1.);
             #include <colorspace_fragment>
@@ -66,9 +77,9 @@ export default function Atmosphere({ day }: { day: boolean }) {
           void main(){
             float x=water.x,y=water.y;
             float wave=sin(40.*y+time*1.8+sin(x*3.+time))+sin(16.*y-time+x*1.7);
-            float light=exp(-1.8*abs(x-.94-.24*sin(y*8.+time)));
+            float light=exp(-1.6*abs(x-2.35-.25*sin(y*8.+time)));
             vec3 base=mix(shallows,deep,smoothstep(-9.,4.,y+.18*wave));
-            gl_FragColor=vec4(mix(base,sparkle,light*(.21+.8*smoothstep(.85,1.7,wave)))+.011*wave,1.);
+            gl_FragColor=vec4(mix(base,sparkle,light*(.15+.46*smoothstep(1.,1.7,wave)))+.006*wave,1.);
             #include <colorspace_fragment>
           }`} />
     </mesh>

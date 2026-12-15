@@ -1,13 +1,15 @@
+import { dragonEffects, paintedMaterial } from './lighting'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { DoubleSide, Group, Mesh, MeshLambertMaterial, PerspectiveCamera, type BufferGeometry } from 'three'
+import { Group, PerspectiveCamera } from 'three'
 import type { GameEngine } from '../game/GameEngine'
 import { FIELD } from '../game/config'
 import type { DragonPose } from '../game/dragonFlight'
-import { dragonHead, dragonTorso, tintScales, wingFan, wingRoot } from './characters'
+import { dragonHead, dragonTail, dragonTorso, tintScales, wingFan, wingRoot } from './characters'
+import { bendTail, bendWing, flightMotion } from './motion'
 import Cannon from './Cannon'
 
-export type ActorFrame = { time: number; pose: DragonPose; recoil: number; aim: number; engine?: GameEngine; reduced?: boolean; mouth?: {x:number;y:number} }
+export type ActorFrame = { time: number; pose: DragonPose; recoil: number; aim: number; engine?: GameEngine; reduced?: boolean; density?: number; mouth?: {x:number;y:number} }
 
 // Camera-space placement keeps both actors registered to the centred gameplay layer.
 function place(actor: Group, camera: PerspectiveCamera, x: number, y: number, depth: number, size: number) {
@@ -19,17 +21,20 @@ function place(actor: Group, camera: PerspectiveCamera, x: number, y: number, de
   actor.quaternion.copy(camera.quaternion)
 }
 
-export default function Actors({ frame }: { frame: RefObject<ActorFrame> }) {
+export default function Actors({ frame, night }: { frame: RefObject<ActorFrame>; night:boolean }) {
   const dragon = useRef<Group>(null)
   const head = useRef<Group>(null)
   const jaw = useRef<Group>(null)
   const station = useRef<Group>(null)
-  const tail = useRef<Group>(null)
   const wings = useRef<Group>(null)
   const parts = useMemo(() => ({
-    head: dragonHead(), body: dragonTorso(), arm: wingRoot(), fan: wingFan(),
-    skin: new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }),
+    head: dragonHead(), body: dragonTorso(), arm: wingRoot(), fan: wingFan(), tail: dragonTail(),
   }), [])
+  const flexWing = useMemo(()=>bendWing(parts.fan),[parts])
+  const flexTail = useMemo(()=>bendTail(parts.tail),[parts])
+  const effects = useMemo(dragonEffects,[])
+  const skin = useMemo(()=>paintedMaterial(night,effects),[night,effects])
+  useEffect(()=>()=>skin.dispose(),[skin])
   useEffect(() => () => Object.values(parts).forEach(p => p.dispose()), [parts])
 
   useFrame(({camera}) => {
@@ -38,57 +43,54 @@ export default function Actors({ frame }: { frame: RefObject<ActorFrame> }) {
     place(station.current,camera,FIELD.cannonX,FIELD.cannonY,3.2,1)
     const root = dragon.current
     root.visible = !!pose
-    if (!pose || !wings.current || !head.current || !jaw.current || !tail.current) return
+    if (!pose || !wings.current || !head.current || !jaw.current) return
     const { size, x, y, progress, hit, defeat, retreat, tilt } = pose
-    const phase = time * 5.45 + .22 * Math.sin(time * 2.1)
-    const beat = phase + .31 * Math.sin(phase)
-    const fold = Math.min(1,defeat*2)
-    const bob = time === 0 ? 0 : .066 * Math.sin(beat - 1.35)
-    place(root,camera,x,y - bob*size,8.8-progress*3.6,size)
-    root.rotateZ(tilt + .042*Math.sin(time*2))
-    const attacking = frame.current.engine?.state === 'WALL_HIT' && retreat < .5
-    const turn = attacking ? Math.sign(frame.current.engine!.attackColumn)*.48 : x < 500 ? .32 : -.32
-    root.rotateY(turn + .055*Math.sin(time*1.6))
-    root.rotateX(.08 - hit*.24 + .35*fold)
-    if (root.userData.tint !== pose.color) {
-      root.traverse(node => {
-        if (node instanceof Mesh && node.material === parts.skin)
-          tintScales(node as Mesh<BufferGeometry, MeshLambertMaterial>, pose.color)
-      })
-      root.userData.tint = pose.color
+    const motion = flightMotion(time,hit,defeat,retreat,progress,frame.current.reduced)
+    const { bob, fold, attack, breath } = motion
+    place(root,camera,x,y-bob*size,8.8-progress*3.6,size)
+    root.rotateZ(tilt + .039*Math.sin(time*2))
+    const attacking = frame.current.engine?.state === 'WALL_HIT'
+    const facing = x < 500 ? 1 : -1
+    const turn = facing*.32
+    const target = attacking ? Math.sign(frame.current.engine!.attackColumn)*.48 : turn
+    root.rotateY(turn+(target*.45-turn)*attack+.055*Math.sin(time*1.6))
+    root.rotateX(.08-hit*.24+.35*fold-.09*breath+.12*attack)
+    if (parts.head.userData.color !== pose.color) {
+      for (const geometry of Object.values(parts)) tintScales(geometry,pose.color)
     }
-    parts.skin.emissive.set('#ffcf85').multiplyScalar(hit**2*1.5 + defeat**3*1.3)
-    head.current.rotation.x = -.06*Math.sin(beat-.6) + .18*hit + .23*retreat
-    jaw.current.rotation.x = .13 + .06*Math.sin(time*3) + .52*hit + (retreat>0 ? .44 : 0)
+    const reduced = frame.current.reduced
+    effects.center.value.copy(root.position).applyMatrix4(camera.matrixWorldInverse)
+    effects.radius.value = Math.max(.0001,root.scale.x)
+    effects.strike.value = reduced ? 0 : hit*hit
+    effects.heat.value = attacking ? attack : .55*breath
+    effects.dissolve.value = reduced ? 0 : Math.max(0,(defeat-.38)/.62)
+    jaw.current.visible = effects.dissolve.value < .55
+    head.current.position.z = .56-.09*hit
+    head.current.position.y = .132-bob*.65+.042*breath
+    head.current.rotation.y = target*.55*attack
+    head.current.rotation.x = -.8*bob+.18*hit+.11*attack-.13*breath
+    jaw.current.rotation.x = motion.jaw+.045*Math.sin(time*3)
     if (attacking) {
-      jaw.current.rotation.x = .68
       const mouth = jaw.current.localToWorld(jaw.current.position.clone().set(0,.04,.16)).project(camera)
-      frame.current.mouth = { x:500+mouth.x*Math.max(500,310*camera.aspect), y:310-mouth.y*310 }
+      frame.current.mouth = { x:500+(mouth.x+camera.projectionMatrix.elements[8])*Math.max(500,310*camera.aspect), y:310-(mouth.y+camera.projectionMatrix.elements[9])*310 }
     }
     wings.current.children.forEach((wing,i) => {
-      const stroke = beat + i*.06
-      // Mirror the shoulder rotation around the body. The wrist inherits the mirror.
-      const side = i === 0 ? -1 : 1
-      wing.rotation.z = side * (.03 + .32*Math.sin(stroke) - .78*fold + hit*.12)
-      wing.rotation.y = side * (.18 + .09*Math.cos(stroke))
-      const wrist = wing.children[1]
-      wrist.rotation.z = -.19 + .38*Math.sin(stroke-.85) - .52*fold
-      wrist.rotation.y = .1 + .27*(1-Math.cos(stroke)) + .55*fold
+      const side = i===0 ? -1 : 1
+      wing.rotation.z = side*motion.shoulder
+      wing.rotation.y = side*motion.sweep
     })
-    tail.current.children.forEach((section,i) => {
-      const t = i/8
-      section.position.set(-t*(1.35+.28*Math.sin(time*3-t*4)), -.13-t*.67+t*.25*Math.sin(phase-t*3), -.75-t*.95)
-    })
+    flexWing(motion)
+    flexTail(time,motion.phase,-facing)
   })
 
   return <>
     <group ref={station}>
-      <Cannon frame={frame} />
+      <Cannon frame={frame} night={night} />
     </group>
     <group ref={dragon} visible={false}>
-      <mesh geometry={parts.body} material={parts.skin} />
+      <mesh geometry={parts.body} material={skin} />
       <group ref={head} position={[0,.132,.56]}>
-        <mesh geometry={parts.head} material={parts.skin} />
+        <mesh geometry={parts.head} material={skin} />
         <group ref={jaw} position={[0,-.22,.12]}>
           <mesh position={[0,-.045,.25]} scale={[.274,.08,.265]}>
             <icosahedronGeometry args={[1,1]} /><meshLambertMaterial color="#f4b859" />
@@ -97,17 +99,13 @@ export default function Actors({ frame }: { frame: RefObject<ActorFrame> }) {
       </group>
       <group ref={wings} position={[0,.082,-.14]}>
         {[-1,1].map(side => <group key={side} position-x={side*.27} scale-x={side}>
-          <mesh geometry={parts.arm} material={parts.skin} />
+          <mesh geometry={parts.arm} material={skin} />
           <group position={[.78,.28,0]}>
-            <mesh geometry={parts.fan} material={parts.skin} />
+            <mesh frustumCulled={false} geometry={parts.fan} material={skin} />
           </group>
         </group>)}
       </group>
-      <group ref={tail}>
-        {Array.from({length:9},(_,i) => <mesh key={i} scale={.25-i*.012}>
-          <icosahedronGeometry args={[1,0]} /><meshLambertMaterial color={i===8 ? '#ffbc45' : '#294868'} />
-        </mesh>)}
-      </group>
+      <mesh frustumCulled={false} position={[0,-.1,-.75]} geometry={parts.tail} material={skin} />
     </group>
   </>
 }

@@ -1,6 +1,7 @@
+import { modes, readQuality, saveQuality, type QualityMode } from '../game/quality'
 import BrandMark from './BrandMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Expand, Heart, Home, Minimize, Pause, Play, RotateCcw, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Vibrate, VibrateOff, ArrowLeft, Expand, Heart, Home, Minimize, Pause, Play, RotateCcw, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { GameEngine } from '../game/GameEngine'
 import { DIFFICULTY_SPEED, FALL_SPEED, GAME_CONFIG, type Difficulty } from '../game/config'
 import { selectPracticeWords } from '../game/practice'
@@ -88,6 +89,13 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
   modeRef.current = mode
   difficultyRef.current = difficulty
   const [volume, setVolume] = useState(getAudioVolume)
+  const [shakeEnabled,setShakeEnabled] = useState(() => {
+    try { return localStorage.getItem('word-castle:shake') !== 'off' } catch { return true }
+  })
+  function toggleShake() {
+    setShakeEnabled(!shakeEnabled)
+    try { localStorage.setItem('word-castle:shake',shakeEnabled ? 'off' : 'on') } catch { /* session only */ }
+  }
   const [muted, setMuted] = useState(() => soundEffects.isMuted())
   const [fullscreen, setFullscreen] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -97,6 +105,8 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
   const [accent, setAccent] = useState<Accent>(() => speechService.getAccent())
   const [voiceURI, setVoiceURI] = useState(() => speechService.getSelectedVoiceURI())
   const [recording, setRecording] = useState(() => speechService.getCurrentRecording())
+  const [quality,setQuality] = useState(readQuality)
+  const qualityRef = useRef(quality)
   const themeRef = useRef(theme)
   themeRef.current = theme
   const speechAvailable = speechService.supported()
@@ -145,7 +155,7 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
       } catch { setProgressError('Không thể lưu lịch sử ván trên trình duyệt này.') }
     }
     setSnapshot(engine.snapshot)
-    const stopLoop = runSession(engine, themeRef, scene, handleSceneFailure)
+    const stopLoop = runSession(engine, themeRef, scene, handleSceneFailure, qualityRef)
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
         !/^[a-z]$/i.test(event.key) ||
@@ -266,13 +276,13 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
         <div className="hud-lives"><small>MẠNG CÒN LẠI</small><div>{Array.from({ length: GAME_CONFIG.startingLives }, (_, i) => <Heart key={i} size={25} fill={i < snapshot.lives ? '#ff7487' : '#68738a'} color={i < snapshot.lives ? '#ff7487' : '#68738a'} />)}</div></div>
         <div className="hud-voice"><small>GIỌNG ĐỌC</small><div className="hud-voice-options"><div className="accent-switch" role="group" aria-label="Chọn giọng Anh Anh hoặc Anh Mỹ"><button className={accent === 'en-GB' ? 'active' : ''} aria-pressed={accent === 'en-GB'} onClick={() => changeAccent('en-GB')}>🇬🇧 UK</button><button className={accent === 'en-US' ? 'active' : ''} aria-pressed={accent === 'en-US'} onClick={() => changeAccent('en-US')}>🇺🇸 US</button></div><label className="voice-picker"><span className="sr-only">Giọng dự phòng</span><select aria-label="Chọn giọng dự phòng" value={voiceURI} onChange={event => changeVoice(event.target.value)} disabled={voices.length === 0}><option value="">Giọng đề xuất</option>{voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select></label></div></div>
         <div className="hud-speed"><label htmlFor="fall-speed">TỐC ĐỘ BAY <b>{speed < 16 ? 'Chậm' : speed > 28 ? 'Nhanh' : 'Vừa'}</b></label><input id="fall-speed" type="range" min={FALL_SPEED.min} max={FALL_SPEED.max} step={FALL_SPEED.step} value={speed} onChange={event => changeSpeed(Number(event.target.value))} aria-label="Tốc độ bay" /><label htmlFor="game-volume" className="volume-label">ÂM LƯỢNG <b>{volume}%</b></label><input id="game-volume" type="range" min="0" max="100" step="5" value={volume} onChange={event => changeVolume(Number(event.target.value))} aria-label="Âm lượng" /></div>
-        <div className="hud-actions"><button type="button" className="hud-icon-button" onClick={togglePause} disabled={!snapshot.started || ended} aria-label={snapshot.paused ? 'Resume' : 'Pause'} title={snapshot.paused ? 'Resume' : 'Pause'}>{snapshot.paused ? <Play size={19} /> : <Pause size={19} />}</button><button type="button" className="hud-icon-button" onClick={toggleSounds} aria-label={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'} title={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button><button type="button" className="hud-icon-button" onClick={toggleFullscreen} aria-label={fullscreen || expanded ? 'Thu nhỏ màn hình gameplay' : 'Phóng to màn hình gameplay'} title={fullscreen || expanded ? 'Thu nhỏ màn hình gameplay' : 'Phóng to màn hình gameplay'}>{fullscreen || expanded ? <Minimize size={19} /> : <Expand size={19} />}</button></div>
+        <div className="hud-actions"><button type="button" className="hud-icon-button" onClick={togglePause} disabled={!snapshot.started || ended} aria-label={snapshot.paused ? 'Resume' : 'Pause'} title={snapshot.paused ? 'Resume' : 'Pause'}>{snapshot.paused ? <Play size={19} /> : <Pause size={19} />}</button><button type="button" className="hud-icon-button" onClick={toggleSounds} aria-label={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'} title={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button><button type="button" className="hud-icon-button" onClick={toggleShake} aria-pressed={shakeEnabled} aria-label="Rung màn hình" title={shakeEnabled ? 'Tắt rung màn hình' : 'Bật rung màn hình'}>{shakeEnabled ? <Vibrate size={19}/> : <VibrateOff size={19}/>}</button><button type="button" className="hud-icon-button" onClick={toggleFullscreen} aria-label={fullscreen || expanded ? 'Thu nhỏ màn hình gameplay' : 'Phóng to màn hình gameplay'} title={fullscreen || expanded ? 'Thu nhỏ màn hình gameplay' : 'Phóng to màn hình gameplay'}>{fullscreen || expanded ? <Minimize size={19} /> : <Expand size={19} />}</button></div>
       </div>
       <div className="mission-track" aria-label={`Đã xử lý ${snapshot.destroyed + snapshot.missed} trên ${snapshot.total} từ`}><span style={{ width: `${snapshot.total ? (snapshot.destroyed + snapshot.missed) / snapshot.total * 100 : 0}%` }} /></div>
       {snapshot.combo > 1 && <div className="combo-indicator" role="status">Combo x{snapshot.combo}</div>}
       <div className="canvas-wrap"><div className="canvas-stage">
         {(graphics === 'loading' || graphics === '3d') &&
-          <SceneViewport theme={theme} connect={connect} onFailure={handleSceneFailure} />}
+          <SceneViewport shakeEnabled={shakeEnabled} theme={theme} connect={connect} onFailure={handleSceneFailure} />}
         {snapshot.paused && graphics === '3d' && <div className="center-overlay pause-overlay"><h2>Đã tạm dừng</h2><button className="button button-primary" onClick={togglePause}><Play size={18} /> Resume</button></div>}
         {graphics === 'failed' && <div className="center-overlay pause-overlay" role="alert">
           <h2>Không thể mở cảnh 3D</h2>
@@ -297,6 +307,17 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
       </div>
       </div>
       <div className="game-controls">
+        <label className="quality-picker">Đồ họa
+          <select aria-label="Chất lượng đồ họa" value={quality} onChange={event=>{
+            const mode=event.target.value as QualityMode
+            qualityRef.current=mode
+            setQuality(mode)
+            saveQuality(mode)
+            event.currentTarget.blur()
+          }}>
+            {Object.entries(modes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
         <span><kbd>A–Z</kbd> {snapshot.bufferedKeys ? snapshot.bufferedKeys + ' chữ đang chờ' : 'Gõ từ'}</span>
         <span><kbd>Space</kbd> Nghe lại</span>
         <span><kbd>Shift + Space</kbd> Nghe chậm</span>

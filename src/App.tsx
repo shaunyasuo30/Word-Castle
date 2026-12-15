@@ -1,12 +1,13 @@
 import CastlePreview from './components/CastlePreview'
 import SetPicker from './components/SetPicker'
 import BrandMark from './components/BrandMark'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, BarChart3, BookOpen, Headphones, Keyboard, Moon, Play, Sparkles, Sun } from 'lucide-react'
 import VocabularyPage from './components/VocabularyPage'
 import GamePage from './components/GamePage'
 import StatisticsPage from './components/StatisticsPage'
 import Snowfall from './components/Snowfall'
+import { learningStatsStorage } from './services/learningStatsStorage'
 import { vocabularyStorage } from './services/vocabularyStorage'
 import type { VocabularySet } from './types/vocabulary'
 import { loadTheme, saveTheme } from './theme'
@@ -55,16 +56,25 @@ export default function App() {
     setStorageError('')
   }
 
+  const recent = useMemo(()=>{
+    if (page!=='home') return
+    const playable=sets.filter(set=>set.words.length)
+    const last=Object.values(learningStatsStorage.load())
+      .filter(item=>playable.some(set=>set.id===item.setId))
+      .sort((a,b)=>b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0]
+    return playable.find(set=>set.id===last?.setId)
+  },[page,sets])
   const selected = sets.find(set => set.id === selectedId)
 
   return <>
-    <Snowfall />
+    {page==='home' && theme==='night' && <Snowfall />}
     <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === 'night' ? 'day' : 'night')} aria-label={theme === 'night' ? 'Bật chế độ ban ngày' : 'Bật chế độ ban đêm'} aria-pressed={theme === 'day'} title={theme === 'night' ? 'Chế độ ban ngày' : 'Chế độ ban đêm'}>
       {theme === 'night' ? <Sun size={19} /> : <Moon size={19} />}
       <span>{theme === 'night' ? 'Ban ngày' : 'Ban đêm'}</span>
     </button>
     {storageError && <div className="storage-error" role="alert">{storageError}</div>}
     {page === 'home' && <div className="home-page">
+      <div className="kingdom-horizon" aria-hidden="true"/>
       <header className="home-nav page-shell"><div className="brand"><BrandMark /><span>WORD<span>CASTLE</span></span></div><nav><button onClick={() => setPage('library')}>Kho từ vựng</button><button onClick={() => setPage('stats')}>Thống kê</button><button className="nav-play" onClick={() => setPage('select')}><Play size={15} fill="currentColor" /> Chơi ngay</button></nav></header>
       <main className="page-shell gate">
         <div className="gate-copy">
@@ -79,7 +89,8 @@ export default function App() {
         <CastlePreview theme={theme}/>
       </main>
       <section className="guild page-shell">
-        <button onClick={()=>setPage('select')}><Headphones/><span><strong>{sets.length} bộ từ</strong>Chọn chủ đề luyện nghe</span><ArrowRight/></button>
+        {recent ? <button onClick={()=>start(recent.id)}><Headphones/><span><strong>{recent.name}</strong>Chơi lại bộ gần nhất</span><ArrowRight/></button> :
+        <button onClick={()=>setPage('select')}><Headphones/><span><strong>{sets.length} bộ từ</strong>Chọn chủ đề luyện nghe</span><ArrowRight/></button>}
         <button onClick={()=>setPage('library')}><Keyboard/><span><strong>{sets.reduce((n,set)=>n+set.words.length,0)} từ trong kho</strong>Tra nghĩa và thêm từ mới</span><ArrowRight/></button>
         <button onClick={()=>setPage('stats')}><BarChart3/><span><strong>Xem thống kê</strong>Điểm số và từ cần ôn</span><ArrowRight/></button>
       </section>
