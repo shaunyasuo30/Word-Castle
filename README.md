@@ -1,8 +1,8 @@
 # Word Castle
 
-Word Castle là game luyện nghe và chính tả tiếng Anh trên trình duyệt. Nghe từ, gõ từng chữ cái để điều khiển pháo bắn vào ô từ trước khi nó chạm tường.
+Word Castle là game luyện nghe và chính tả tiếng Anh trên trình duyệt. Mỗi từ gọi một con rồng bay đến phá thành. Nghe từ và gõ đúng từng chữ cái để hạ rồng.
 
-Dự án dùng React, TypeScript, Vite và Canvas. Bộ từ, lịch sử chơi và cài đặt được lưu trong `localStorage` của trình duyệt; không cần tài khoản hoặc cơ sở dữ liệu.
+Dự án dùng React, TypeScript, Vite, Three.js và WebGL 2. Bộ từ, lịch sử chơi và cài đặt được lưu trong `localStorage` của trình duyệt; không cần tài khoản hoặc cơ sở dữ liệu.
 
 ## Tính năng
 
@@ -10,7 +10,7 @@ Dự án dùng React, TypeScript, Vite và Canvas. Bộ từ, lịch sử chơi 
 - Tra từ tiếng Anh trong **Kho từ vựng**: hiện nghĩa tiếng Việt, phiên âm, phát âm, loại từ, định nghĩa và ví dụ. Có thể thêm kết quả vào bộ từ đang học.
 - Nhiều chế độ luyện, mức khó, điểm, combo, thống kê và ôn lại từ sai.
 - Giọng UK/US, bản ghi phát âm khi có, giọng đọc của trình duyệt khi cần; có nút nghe lại và nghe chậm.
-- Bàn phím chữ ảo trên màn hình cảm ứng, giao diện cho điện thoại, chế độ ngày/đêm và rồng bay khạc lửa trong cảnh chơi.
+- Royal Castle 3D cho trình duyệt máy tính, điều khiển bằng bàn phím, có chế độ ngày và đêm.
 
 ## Chạy trên máy
 
@@ -33,10 +33,16 @@ npm run preview
 
 ## Cách chơi
 
+Mỗi vạch máu ứng với một chữ. Gõ đúng chữ kế tiếp làm rồng mất một vạch khi đạn tới nơi. Gõ sai làm mất combo nhưng không trừ mạng hay máu rồng. Hoàn thành từ sẽ hạ rồng và cộng điểm. Nếu rồng đến thành trước, bạn mất một mạng. Từ tiếp theo luôn bắt đầu với rồng mới đầy máu.
+
+Bạn thắng khi kết thúc bộ từ với ít nhất một mạng còn lại. Mỗi lần rồng phá thành mất một mạng. Mất cả ba mạng là thua.
+
+Game chạy hoàn toàn bằng Three.js và yêu cầu WebGL 2 trên máy tính. Khi mất cảnh 3D giữa ván, game tạm dừng. Chọn “Tải lại cảnh 3D” rồi nhấn F2 để tiếp tục.
+
 1. Chọn bộ từ và bấm **Bắt đầu**.
 2. Chọn chế độ luyện, mức khó và giọng đọc; bấm **Bật âm thanh & bắt đầu**.
-3. Nghe từ rồi gõ các chữ cái A–Z theo thứ tự, hoặc dùng bàn phím ảo trên điện thoại.
-4. Dùng **Nghe lại**, **Nghe chậm** hoặc **Pause/Resume** khi cần. Sau ván chơi, xem kết quả và chọn **Ôn lại từ sai**.
+3. Nghe từ rồi gõ các chữ cái A–Z theo thứ tự trên bàn phím máy tính.
+4. Nhấn **Space** để nghe lại, **Shift + Space** để nghe chậm, **F2** để tạm dừng hoặc tiếp tục. Khi đang chọn nút hoặc nhập liệu, Space giữ chức năng của trình duyệt. Dùng nút toàn màn hình để mở rộng cảnh.
 
 ## Tra từ và lưu dữ liệu
 
@@ -55,7 +61,7 @@ Repository hiện dùng nhánh `master`. Kiểm tra các file trước khi đưa
 ```bash
 git status --short
 git add .
-git commit -m "Update Word Castle dictionary and mobile layout"
+git commit -m "Update Word Castle desktop 3D"
 git push origin master
 ```
 
@@ -69,7 +75,7 @@ git push origin master
 api/                 # Endpoint tra nghĩa tiếng Việt và dữ liệu từ điển
 public/sfx/          # Âm thanh game và thông tin nguồn
 src/components/      # Giao diện game, kho từ và thống kê
-src/game/            # Luật chơi và phần vẽ Canvas
+src/game/            # Luật chơi và vòng lặp phiên chơi
 src/services/        # Tra từ, âm thanh và lưu dữ liệu học tập
 ```
 

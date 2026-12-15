@@ -19,3 +19,6 @@ export const DIFFICULTY_SPEED: Record<Exclude<Difficulty, 'custom'>, number> = {
   normal: GAME_CONFIG.fallingSpeed,
   hard: 32,
 }
+
+export const BREACH_DELAY = .22
+export const BATTLEMENTS = [-2,-1,1,2]

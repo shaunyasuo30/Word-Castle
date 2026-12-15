@@ -5,6 +5,18 @@ import GamePage from './GamePage'
 import { speechService } from '../services/speechService'
 import { soundEffects } from '../services/soundEffects'
 
+vi.mock('./SceneViewport', async () => {
+  const { useLayoutEffect } = await import('react')
+  return { default: ({connect, onFailure}: import('./SceneViewport').SceneProps) => {
+    useLayoutEffect(() => {
+      if (typeof WebGL2RenderingContext === 'undefined') onFailure()
+      else connect(() => {})
+      return () => connect(null)
+    }, [connect, onFailure])
+    return null
+  } }
+})
+
 let nextFrame: FrameRequestCallback | undefined
 let clock = 0
 
@@ -20,6 +32,7 @@ function frames(count: number): void {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('WebGL2RenderingContext', class {})
   localStorage.clear()
   clock = 0
   nextFrame = undefined
@@ -29,9 +42,16 @@ beforeEach(() => {
     getVoices: () => [], addEventListener: () => {}, removeEventListener: () => {}, cancel: () => {},
   } })
   vi.stubGlobal('SpeechSynthesisUtterance', class {})
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('blocks play and offers a retry when WebGL 2 is unavailable', () => {
+  vi.stubGlobal('WebGL2RenderingContext', undefined)
+  render(<GamePage set={{ id: 'one', name: 'One', words: [{ id: 'a', word: 'a', meaning: 'một' }] }} onHome={() => {}} />)
+  expect(screen.getByText(/Không thể mở cảnh 3D/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Bật âm thanh & bắt đầu' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Tải lại cảnh 3D' })).toBeTruthy()
+})
 
 it('keeps the complete English word and Vietnamese meaning visible through the explosion', () => {
   const prime = vi.spyOn(speechService, 'prime').mockReturnValue(true)
@@ -59,7 +79,7 @@ it('keeps the complete English word and Vietnamese meaning visible through the e
   expect(screen.getByText('CHÍNH XÁC! TỪ VỪA NGHE LÀ')).toBeTruthy()
   frames(24)
   expect(screen.getByText('một')).toBeTruthy()
-  expect(screen.getByText('PHÁ HỦY THÀNH CÔNG')).toBeTruthy()
+  expect(screen.getByText('ĐÃ HẠ RỒNG')).toBeTruthy()
   frames(31)
   expect(screen.getByText('VICTORY')).toBeTruthy()
 })
@@ -83,7 +103,7 @@ it('shows the missed answer and offers speed, voice, fullscreen and cannon liste
   const { container } = render(<GamePage set={{ id: 'wall', name: 'Wall', words: [{ id: 'apple', word: 'apple', meaning: 'quả táo' }] }} onHome={() => {}} />)
   expect(screen.getByRole('group', { name: 'Chọn giọng Anh Anh hoặc Anh Mỹ' })).toBeTruthy()
   expect(screen.getByLabelText('Chọn giọng dự phòng')).toBeTruthy()
-  fireEvent.change(screen.getByRole('slider', { name: 'Tốc độ rơi' }), { target: { value: '48' } })
+  fireEvent.change(screen.getByRole('slider', { name: 'Tốc độ bay' }), { target: { value: '48' } })
   expect(localStorage.getItem('word-castle:fall-speed')).toBe('48')
   const volume = screen.getByRole('slider', { name: 'Âm lượng' })
   expect(volume.previousElementSibling?.textContent).toContain('ÂM LƯỢNG')
@@ -104,30 +124,35 @@ it('shows the missed answer and offers speed, voice, fullscreen and cannon liste
   expect(screen.getByText('quả táo')).toBeTruthy()
   frames(30)
   expect(screen.getByText('Từ vừa bỏ lỡ:')).toBeTruthy()
-  expect(screen.getByText('DEFEAT')).toBeTruthy()
+  expect(screen.getByText('VICTORY')).toBeTruthy()
+  expect(screen.getByText(/2\/3 mạng còn lại/)).toBeTruthy()
+  expect(screen.getByText('Ôn lại từ sai')).toBeTruthy()
 })
 
-it('supports pause and virtual keyboard input through the same game engine', () => {
+it('supports desktop shortcuts and ignores letters while paused', () => {
   vi.spyOn(speechService, 'prime').mockReturnValue(true)
   vi.spyOn(speechService, 'speak').mockReturnValue(true)
   vi.spyOn(speechService, 'prefetch').mockImplementation(() => {})
-  render(<GamePage set={{ id: 'touch', name: 'Touch', words: [{ id: 'a', word: 'a', meaning: 'một' }] }} onHome={() => {}} />)
-  expect((screen.getByRole('button', { name: 'Bắn chữ A' }) as HTMLButtonElement).disabled).toBe(true)
+  render(<GamePage set={{ id: 'desktop', name: 'Desktop', words: [{ id: 'a', word: 'a', meaning: 'một' }] }} onHome={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Hard' }))
   expect(localStorage.getItem('word-castle:difficulty:v1')).toBe('hard')
   fireEvent.click(screen.getByRole('button', { name: 'Bật âm thanh & bắt đầu' }))
   frames(76)
-  fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  fireEvent.keyDown(window, { key: ' ' })
+  expect(speechService.speak).toHaveBeenLastCalledWith('a', false)
+  fireEvent.keyDown(window, { key: ' ', shiftKey: true })
+  expect(speechService.speak).toHaveBeenLastCalledWith('a', true)
+  fireEvent.keyDown(window, { key: 'F2' })
+  fireEvent.keyDown(window, { key: 'x' })
   expect(screen.getByText('Đã tạm dừng')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Bắn chữ A' }) as HTMLButtonElement).disabled).toBe(true)
   frames(20)
-  fireEvent.click(screen.getAllByRole('button', { name: 'Resume' }).at(-1)!)
-  fireEvent.click(screen.getByRole('button', { name: 'Bắn chữ A' }))
+  fireEvent.keyDown(window, { key: 'F2' })
+  fireEvent.keyDown(window, { key: 'a' })
   frames(8)
   expect(screen.getByText('CHÍNH XÁC! TỪ VỪA NGHE LÀ')).toBeTruthy()
   frames(55)
   expect(screen.getByText('✓ Perfect')).toBeTruthy()
-  expect(localStorage.getItem('word-castle:game-history:v1')).toContain('"setId":"touch"')
+  expect(localStorage.getItem('word-castle:game-history:v1')).toContain('"setId":"desktop"')
 })
 
 it('offers a review game for words completed with mistakes', () => {

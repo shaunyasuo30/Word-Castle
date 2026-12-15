@@ -3,8 +3,9 @@ import { getAudioVolume } from './audioVolume'
 
 type AudioContextWithWebkit = Window & { webkitAudioContext?: typeof AudioContext }
 type SoundCue = GameSoundEvent | 'start' | 'button'
-type RecordingName = 'bomb_blast' | 'firework_burst' | 'go' | 'victory' | 'defeat'
-const RECORDINGS: RecordingName[] = ['bomb_blast', 'firework_burst', 'go', 'victory', 'defeat']
+const RECORDINGS = ['bomb_blast','firework_burst','go','victory','defeat',
+  'cannon_fire_1','cannon_fire_2','dragon_roar','fire_rush','stone_fall'] as const
+type RecordingName = typeof RECORDINGS[number]
 
 export class SoundEffects {
   private context: AudioContext | null = null
@@ -15,6 +16,19 @@ export class SoundEffects {
   private recordings = new Map<RecordingName, AudioBuffer>()
   private recordingLoads = new Map<RecordingName, Promise<AudioBuffer | null>>()
   private muted = false
+  private speechBus: GainNode | null = null
+  private speaking = false
+  private lastShot = -Infinity
+  private shotCount = 0
+
+  // Keep the player's volume setting independent of temporary speech priority.
+  setSpeaking(active: boolean): void {
+    this.speaking = active
+    if (!this.context || !this.speechBus) return
+    const now = this.context.currentTime
+    this.speechBus.gain.cancelScheduledValues(now)
+    this.speechBus.gain.setTargetAtTime(active ? .14 : 1,now,active ? .006 : .11)
+  }
 
   constructor() {
     try { this.muted = localStorage.getItem('word-castle:sfx-muted') === 'true' } catch { /* storage may be unavailable */ }
@@ -46,7 +60,17 @@ export class SoundEffects {
         this.context = new Context()
         this.master = this.context.createGain()
         this.master.gain.value = this.muted ? 0 : getAudioVolume() / 100
-        this.master.connect(this.context.destination)
+        this.speechBus = this.context.createGain()
+        this.speechBus.gain.value = this.speaking ? .14 : 1
+        this.speechBus.connect(this.context.destination)
+        const compressor = this.context.createDynamicsCompressor?.()
+        if (compressor) {
+          compressor.threshold.value = -12
+          compressor.ratio.value = 4
+          compressor.attack.value = .004
+          compressor.release.value = .16
+          this.master.connect(compressor).connect(this.speechBus)
+        } else this.master.connect(this.speechBus)
       }
       if (this.context.state === 'suspended') void this.context.resume()
     } catch { /* browser has no usable audio output */ }
@@ -83,26 +107,33 @@ export class SoundEffects {
     return request
   }
 
-  private playRecording(name: RecordingName, level: number, maximumDuration: number): void {
+  private playRecording(name: RecordingName, level: number, maximumDuration: number, bus: AudioNode | null = this.master, rate = 1): void {
     const context = this.context
-    const master = this.master
-    if (!context || !master) return
+    if (!context || !bus) return
     const requestedAt = context.currentTime
     const start = (buffer: AudioBuffer | null) => {
       if (!buffer || this.muted || !this.context || !this.master ||
         this.context.currentTime - requestedAt > 0.15) return
       const at = this.context.currentTime
-      const duration = Math.min(buffer.duration, maximumDuration)
+      // Skip the quiet lead-in so a short cue still starts on the launch frame.
+      const offset = name === 'cannon_fire_1' ? .115 : name === 'bomb_blast' ? .036 : 0
+      const duration = Math.min((buffer.duration-offset)/rate, maximumDuration)
       const source = this.context.createBufferSource()
       const volume = this.context.createGain()
       source.buffer = buffer
+      if (source.playbackRate) source.playbackRate.value = rate
       volume.gain.setValueAtTime(0.0001, at)
       volume.gain.linearRampToValueAtTime(level, at + 0.008)
-      volume.gain.setValueAtTime(level, at + Math.max(0.01, duration - 0.12))
-      volume.gain.linearRampToValueAtTime(0.0001, at + duration)
-      source.connect(volume).connect(this.master)
+      if (name.startsWith('cannon_fire')) {
+        volume.gain.exponentialRampToValueAtTime(level*.33, at+duration*.57)
+        volume.gain.exponentialRampToValueAtTime(.0001, at+duration)
+      } else {
+        volume.gain.setValueAtTime(level, at + Math.max(0.01, duration - 0.12))
+        volume.gain.linearRampToValueAtTime(0.0001, at + duration)
+      }
+      source.connect(volume).connect(bus)
       source.onended = () => { source.disconnect(); volume.disconnect() }
-      source.start(at, 0, duration)
+      source.start(at, offset, duration*rate)
     }
     start(this.recordings.get(name) ?? null)
     if (!this.recordings.has(name)) void this.loadRecording(name).then(start)
@@ -174,7 +205,7 @@ export class SoundEffects {
     volume.gain.exponentialRampToValueAtTime(0.0001, at + duration)
     source.connect(filter).connect(volume).connect(bus)
     source.onended = () => { source.disconnect(); filter.disconnect(); volume.disconnect() }
-    source.start(at)
+    source.start(at,Math.random()*Math.max(0,1-duration))
     source.stop(at + duration)
     if (bus === this.musicBus) this.musicSources.push(source)
   }
@@ -233,7 +264,31 @@ export class SoundEffects {
     this.tone(174.61, 174.61, 0.95, 2.08, 0.018, 'sine', bus)
   }
 
-  play(event: SoundCue): void {
+  private playBreach(event: 'roar' | 'breath' | 'wall', side: number): void {
+    const context = this.context
+    if (!context || !this.master) return
+    const pan = context.createStereoPanner?.()
+    if (pan) {
+      pan.pan.value = Math.max(-.8,Math.min(.8,side))
+      pan.connect(this.master)
+    }
+    const bus = pan ?? this.master
+    const rate = .94 + Math.random()*.1
+    if (event === 'roar') {
+      this.playRecording('dragon_roar',.29,1.08,bus,rate)
+      this.tone(88,40,.54,.04,.045,'triangle',bus)
+    } else if (event === 'breath') {
+      this.playRecording('fire_rush',.215,.78,bus,rate)
+      this.noise(.6,.065,.11,1100,bus,'bandpass')
+    } else {
+      this.playRecording('bomb_blast',.14,.64,bus,.92)
+      this.playRecording('stone_fall',.235,.9,bus,rate)
+      this.tone(98,33,.35,0,.09,'sine',bus)
+      this.noise(.44,0,.15,650,bus)
+    }
+  }
+
+  play(event: SoundCue, side = 0): void {
     if (this.muted) return
     this.unlock()
     if (!this.context) return
@@ -252,21 +307,36 @@ export class SoundEffects {
         this.playGameOver()
         this.playRecording('defeat', 1, 2.05)
         break
-      case 'shoot':
-        this.tone(210, 105, 0.14, 0, 0.09, 'sine')
-        this.tone(520, 280, 0.07, 0, 0.065, 'triangle')
-        this.noise(0.055, 0, 0.02, 1400)
+      case 'shoot': {
+        const now = this.context.currentTime
+        const rapid = now-this.lastShot < .19
+        this.lastShot = now
+        const rate = .9+Math.random()*.14
+        const full = this.shotCount++%3 === 0
+        this.playRecording(full?'cannon_fire_1':'cannon_fire_2',
+          (full ? .375 : .45)*(rapid ? .71 : 1),rapid ? .33 : .52,this.master,rate)
+        this.tone(184*rate,54,.15,0,rapid ? .058 : .083,'sine')
+        this.noise(.08,0,.081,2150)
+        break
+      }
+      case 'hit':
+        this.tone(146,58,.12,0,.041,'sine')
+        this.tone(880,1320,.14,.012,.016,'sine')
+        this.noise(.091,0,.052,2800)
         break
       case 'wrong':
         this.tone(310, 178, 0.19, 0, 0.043, 'triangle')
         this.noise(0.075, 0, 0.014, 1050)
         break
       case 'explode':
-        this.playRecording('bomb_blast', 1, 1.4)
-        this.playRecording('firework_burst', 0.28, 1.3)
+        this.playRecording('bomb_blast', .38, 1.4)
+        this.playRecording('firework_burst', 0.14, 1.3)
         break
+      case 'roar':
+      case 'breath':
       case 'wall':
-        this.playRecording('bomb_blast', 0.82, 1.1)
+        this.playBreach(event,side)
+        break
     }
   }
 }

@@ -1,4 +1,5 @@
-import { EXPLOSION_DURATION, FIELD, FINAL_WALL_HIT_DURATION, WALL_HIT_DURATION, FALL_SPEED } from './config'
+import { DEFEAT_TIME, FLIGHT_START, FLIGHT_END, HIT_TIME, flightPosition } from './dragonFlight'
+import { BATTLEMENTS, BREACH_DELAY, EXPLOSION_DURATION, FIELD, FINAL_WALL_HIT_DURATION, WALL_HIT_DURATION, FALL_SPEED } from './config'
 import { shuffle } from '../utils/shuffle'
 import { scoreWord } from './scoring'
 import type { VocabularyItem } from '../types/vocabulary'
@@ -17,15 +18,23 @@ export class GameEngine {
   wordX = 500
   wordY = 65
   letterIndex = 0
+  hitTimer = 0
   bullet: Bullet | null = null
   pendingKeys: string[] = []
   particles: Particle[] = []
   feedback: FloatingFeedback[] = []
-  muzzleFlash = 0
+  readonly plumes: { angle: number; age: number }[] = []
+  readonly impacts: { originX: number; originY: number; x: number; y: number; age: number; correct: boolean; final: boolean }[] = []
   wrongLetter = ''
   feedbackTimer = 0
   transitionTimer = 0
   countdownTimer = 3.6
+  readonly breaches: number[] = []
+  attackColumn = 0
+  private roared = false
+  get attackAge() {
+    return (this.lives === 0 ? FINAL_WALL_HIT_DURATION : WALL_HIT_DURATION) - this.transitionTimer
+  }
   shake = 0
   recoil = 0
   aimAngle = 0
@@ -105,31 +114,29 @@ export class GameEngine {
     })
   }
 
-  getTargetPoint(): { x: number; y: number } {
-    if (!this.word) return { x: FIELD.cannonX, y: 220 }
-    const length = this.word.word.length
-    const cell = length > 8 ? 42 : 48
-    const width = length * cell + 30
-    const index = Math.min(this.letterIndex, length - 1)
-    return {
-      x: this.wordX - width / 2 + 15 + index * cell + (cell - 5) / 2,
-      y: this.wordY + 50,
-    }
+  get dragonHealth(): number {
+    return this.word ? this.word.word.length - this.letterIndex : 0
+  }
+
+  getTargetPoint() {
+    return flightPosition(this.wordX, this.wordY)
   }
 
   private startNextWord(): void {
     const next = this.queue.shift()
     if (!next) {
-      this.state = this.missed === 0 ? 'VICTORY' : 'GAME_OVER'
+      this.state = this.lives > 0 ? 'VICTORY' : 'GAME_OVER'
       this.onSound(this.state === 'VICTORY' ? 'victory' : 'game-over')
       this.emit()
       this.onFinish(this.snapshot)
       return
     }
+    this.roared = false
     this.word = next
     this.wordNumber++
     this.wordX = 400 + Math.random() * 200
-    this.wordY = 55
+    this.wordY = FLIGHT_START
+    this.hitTimer = 0
     this.letterIndex = 0
     this.currentCorrectLetters = 0
     this.currentWrongLetters = 0
@@ -154,13 +161,11 @@ export class GameEngine {
     if (this.bullet || this.state !== 'PLAYING') return
     const character = this.pendingKeys.shift()
     if (!character) return
-    this.bullet = {
-      x: FIELD.cannonX + Math.sin(this.aimAngle) * 69,
-      y: FIELD.cannonY - Math.cos(this.aimAngle) * 69,
-      character,
-    }
+    const x = FIELD.cannonX + Math.sin(this.aimAngle) * 69
+    const y = FIELD.cannonY - Math.cos(this.aimAngle) * 69
+    this.bullet = { x, y, originX:x, originY:y, character }
     this.recoil = 0.16
-    this.muzzleFlash = 0.09
+    this.plumes.push({ angle: this.aimAngle, age: 0 })
     this.onSound('shoot')
   }
 
@@ -172,7 +177,9 @@ export class GameEngine {
     if (this.state === 'READY') {
       if (!this.started) return
       const old = this.snapshot.countdown
-      this.countdownTimer -= dt
+      // Time the countdown independently of the simulation step on slow GPUs.
+      this.countdownTimer -= Math.max(rawDt, 0)
+      if (old !== 'GO!' && this.countdownTimer < 0.35) this.countdownTimer = 0.35
       if (this.countdownTimer <= 0) this.startNextWord()
       else if (old !== this.snapshot.countdown) {
         if (this.snapshot.countdown === 'GO!') this.onSound('go')
@@ -185,12 +192,18 @@ export class GameEngine {
 
     if (this.state === 'WORD_REVEALED' || this.state === 'WORD_DESTROYED' || this.state === 'WALL_HIT') {
       this.transitionTimer -= dt
+      if (this.state === 'WALL_HIT' && this.attackAge >= BREACH_DELAY && !this.breaches.includes(this.attackColumn)) {
+        this.breaches.push(this.attackColumn)
+        this.shake = this.lives === 0 ? .85 : .56
+        this.burst(500 + this.attackColumn*86, FIELD.wallY - 14, 'wall', this.lives === 0 ? 74 : 52)
+        this.onSound('wall')
+      }
       if (this.transitionTimer <= 0) {
         if (this.state === 'WORD_REVEALED') {
           this.state = 'WORD_DESTROYED'
           this.transitionTimer = EXPLOSION_DURATION
           this.shake = 0.28
-          this.burst(this.wordX, this.wordY + 52, 'destroy', 72)
+          this.burst(this.wordX, this.getTargetPoint().y + 36, 'destroy', 72)
           this.onSound('explode')
           this.emit()
         } else if (this.lives === 0) {
@@ -209,12 +222,16 @@ export class GameEngine {
       if (this.feedbackTimer === 0) this.wrongLetter = ''
     }
 
-    // Resolve a bullet before advancing the falling object. A completed word wins
+    // Resolve a bullet before advancing the dragon. A completed word wins
     // if its final projectile arrives in the same frame as the wall collision.
     if (this.bullet) this.updateBullet(dt)
     if (this.state !== 'PLAYING') return
     this.wordY += this.config.fallingSpeed * dt
-    if (this.wordY + 90 >= FIELD.wallY) this.hitWall()
+    if (!this.roared && this.wordY >= FLIGHT_END - this.config.fallingSpeed*.56) {
+      this.roared = true
+      this.onSound('roar')
+    }
+    if (this.wordY >= FLIGHT_END) this.hitWall()
   }
 
   private updateBullet(dt: number): void {
@@ -225,9 +242,12 @@ export class GameEngine {
     const distance = Math.hypot(dx, dy)
     const step = this.config.bulletSpeed * dt
     if (distance <= step + 20) {
-      const character = this.bullet.character
+      const { character, originX, originY } = this.bullet
       this.bullet = null
+      const previousIndex = this.letterIndex
       this.resolveHit(character)
+      this.impacts.push({ originX, originY, x: targetX, y: targetY, age: 0,
+        correct: this.letterIndex > previousIndex, final: this.dragonHealth === 0 })
       this.launchNextBullet()
       this.emit()
     } else {
@@ -244,21 +264,23 @@ export class GameEngine {
       this.currentCorrectLetters++
       this.combo++
       this.bestCombo = Math.max(this.bestCombo, this.combo)
-      if (this.combo > 1) this.showFeedback(`Combo x${this.combo}`, '#ffe89a', this.wordX, this.wordY - 23)
       this.onSound('hit')
       this.letterIndex++
       this.wrongLetter = ''
       this.feedbackTimer = 0
-      this.burst(this.wordX, this.wordY + 54, 'correct', 9)
-      if (this.letterIndex === this.word.word.length) {
+      const target = this.getTargetPoint()
+      this.hitTimer = HIT_TIME
+      this.burst(target.x, target.y, 'correct', 12)
+      if (this.dragonHealth === 0) {
         this.state = 'WORD_REVEALED'
         this.destroyed++
         const points = scoreWord(this.config.baseScore, this.combo)
         this.score += points
         this.recordWord(this.currentWrongLetters === 0 ? 'perfect' : 'completed', points)
-        this.showFeedback(`+${points}`, '#fff0a5', this.wordX, this.wordY - 50)
-        if (this.currentWrongLetters === 0) this.showFeedback('Perfect!', '#8bf3c7', this.wordX, this.wordY - 82)
-        this.transitionTimer = 1.15
+        const feedbackX = target.x + (target.x < 500 ? 288 : -288)
+        this.showFeedback(`+${points}`, '#fff0a5', feedbackX, target.y + 28)
+        if (this.currentWrongLetters === 0) this.showFeedback('Perfect!', '#8bf3c7', feedbackX, target.y)
+        this.transitionTimer = DEFEAT_TIME
         this.pendingKeys = []
       }
     } else {
@@ -269,7 +291,7 @@ export class GameEngine {
       this.wrongLetter = character
       this.feedbackTimer = 0.43
       this.shake = 0.1
-      this.burst(this.wordX, this.wordY + 54, 'wrong', 11)
+      this.burst(this.wordX, this.getTargetPoint().y, 'wrong', 11)
     }
   }
 
@@ -282,21 +304,26 @@ export class GameEngine {
     this.lives--
     this.combo = 0
     this.recordWord('missed')
-    this.showFeedback('Miss!', '#ff9c9f', this.wordX, FIELD.wallY - 85)
-    this.shake = this.lives === 0 ? 0.9 : 0.46
+    this.showFeedback('Miss!', '#ff9c9f', this.wordX, FIELD.wallY - 260)
+    const side = this.wordX < 500 ? -1 : 1
+    this.attackColumn = [2*side,side,-side*2,-side].find(i => !this.breaches.includes(i)) ?? side
+    if (this.breaches.length === BATTLEMENTS.length) this.breaches.length = 0
     this.transitionTimer = this.lives === 0 ? FINAL_WALL_HIT_DURATION : WALL_HIT_DURATION
-    this.burst(this.wordX, FIELD.wallY - 12, 'wall', this.lives === 0 ? 74 : 52)
-    this.onSound('wall')
+    this.onSound('breath')
     this.emit()
   }
 
   private updateEffects(dt: number): void {
+    this.hitTimer = Math.max(0, this.hitTimer - dt)
     const target = this.getTargetPoint()
     const desiredAngle = Math.atan2(target.x - FIELD.cannonX, FIELD.cannonY - target.y)
     this.aimAngle += (desiredAngle - this.aimAngle) * (1 - Math.exp(-14 * dt))
     this.shake = Math.max(0, this.shake - dt)
     this.recoil = Math.max(0, this.recoil - dt)
-    this.muzzleFlash = Math.max(0, this.muzzleFlash - dt)
+    for (const plume of this.plumes) plume.age += dt
+    for (const impact of this.impacts) impact.age += dt
+    while (this.impacts.length && this.impacts[0].age >= .48) this.impacts.shift()
+    while (this.plumes.length && this.plumes[0].age >= .65) this.plumes.shift()
     this.feedback = this.feedback.filter(item => item.life > 0)
     for (const item of this.feedback) {
       item.life -= dt

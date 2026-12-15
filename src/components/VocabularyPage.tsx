@@ -139,7 +139,7 @@ export default function VocabularyPage({ sets, onChange, onBack, onPlay, onResto
       <span className="topbar-tag">KHO TỪ VỰNG</span>
     </header>
     <div className="page-heading">
-      <div><span className="eyebrow">XÂY KHO TỪ CỦA BẠN</span><h1>Kho từ vựng <span>📚</span></h1><p>Tạo bộ từ riêng và biến mỗi chữ cái thành một chiến thắng.</p></div>
+      <div><span className="eyebrow">XÂY KHO TỪ CỦA BẠN</span><h1>Kho từ vựng</h1><p>Tra nghĩa, tạo bộ từ và chọn những từ bạn muốn luyện.</p></div>
       <div className="heading-count"><strong>{sets.reduce((sum, set) => sum + set.words.length, 0)}</strong><span>TỪ ĐÃ LƯU</span></div>
     </div>
     <DictionaryLookup sets={sets} onChange={onChange} />

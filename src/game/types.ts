@@ -1,7 +1,7 @@
 import type { VocabularyItem } from '../types/vocabulary'
 
 export type GameState = 'READY' | 'PLAYING' | 'WORD_REVEALED' | 'WORD_DESTROYED' | 'WALL_HIT' | 'GAME_OVER' | 'VICTORY'
-export type GameSoundEvent = 'go' | 'shoot' | 'hit' | 'wrong' | 'explode' | 'wall' | 'victory' | 'game-over'
+export type GameSoundEvent = 'go' | 'shoot' | 'hit' | 'wrong' | 'explode' | 'roar' | 'breath' | 'wall' | 'victory' | 'game-over'
 
 export interface GameConfig {
   fallingSpeed: number
@@ -11,6 +11,8 @@ export interface GameConfig {
 }
 
 export interface Bullet {
+  originX: number
+  originY: number
   x: number
   y: number
   character: string

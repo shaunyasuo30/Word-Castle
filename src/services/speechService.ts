@@ -1,3 +1,4 @@
+import { soundEffects } from './soundEffects'
 import { dictionaryAudio, type Recording } from './dictionaryAudio'
 import { getAudioVolume } from './audioVolume'
 
@@ -14,6 +15,14 @@ let activeAudio: HTMLAudioElement | null = null
 let currentRecording: Recording | null = null
 const recordingListeners = new Set<(recording: Recording | null) => void>()
 let generation = 0
+let speechGuard: ReturnType<typeof setTimeout> | undefined
+
+function speechPriority(active: boolean) {
+  clearTimeout(speechGuard)
+  soundEffects.setSpeaking(active)
+  // Recover even when a browser drops its speech completion event.
+  if (active) speechGuard = setTimeout(() => soundEffects.setSpeaking(false), 10000)
+}
 let accentFallback: Accent = 'en-US'
 
 function browserVoiceAvailable(): boolean {
@@ -47,6 +56,7 @@ function publishRecording(recording: Recording | null): void {
 }
 
 function retireCurrent(): boolean {
+  speechPriority(false)
   if (pendingSpeak !== null) { clearTimeout(pendingSpeak); pendingSpeak = null }
   if (activeAudio) {
     activeAudio.pause()
@@ -147,11 +157,20 @@ export const speechService = {
         utterance.rate = slow ? 0.72 : 0.88
         utterance.pitch = 1
         utterance.volume = getAudioVolume() / 100
-        utterance.onend = () => { if (activeUtterance === utterance) activeUtterance = null }
-        utterance.onerror = () => { if (activeUtterance === utterance) activeUtterance = null }
+        utterance.onend = utterance.onerror = () => {
+          if (activeUtterance !== utterance || request !== generation) return
+          activeUtterance = null
+          speechPriority(false)
+        }
+        speechPriority(true)
         activeUtterance = utterance
-        window.speechSynthesis.resume()
-        window.speechSynthesis.speak(utterance)
+        try {
+          window.speechSynthesis.resume()
+          window.speechSynthesis.speak(utterance)
+        } catch {
+          activeUtterance = null
+          speechPriority(false)
+        }
       }
       if (cancelledSpeech) pendingSpeak = setTimeout(issue, RESTART_DELAY_MS)
       else issue()
@@ -180,12 +199,18 @@ export const speechService = {
         failed = true
         clearTimeout(playbackTimeout)
         audio.pause()
+        speechPriority(false)
         activeAudio = null
         publishRecording(null)
         speakInBrowser()
       }
       audio.onerror = fallback
-      audio.onended = () => { if (activeAudio === audio) activeAudio = null }
+      audio.onended = () => {
+        if (activeAudio !== audio || request !== generation) return
+        activeAudio = null
+        speechPriority(false)
+      }
+      speechPriority(true)
       void audio.play().then(() => {
         clearTimeout(playbackTimeout)
         if (!failed && request === generation) publishRecording(recording)

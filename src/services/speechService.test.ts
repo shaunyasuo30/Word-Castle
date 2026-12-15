@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dictionaryAudio } from './dictionaryAudio'
+import { soundEffects } from './soundEffects'
 import { speechService } from './speechService'
 import { setAudioVolume } from './audioVolume'
 
@@ -148,4 +149,23 @@ describe('speechService', () => {
     await vi.advanceTimersByTimeAsync(180)
     expect(synth.speak).toHaveBeenCalledTimes(1)
   })
+})
+
+it('keeps effects quiet across replays and restores them after speech or cancellation', async () => {
+  const duck = vi.spyOn(soundEffects,'setSpeaking')
+  vi.spyOn(dictionaryAudio,'get').mockResolvedValueOnce(ukRecording).mockResolvedValue(null)
+  speechService.speak('apple')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(duck).toHaveBeenLastCalledWith(true)
+  speechService.speak('apple',true)
+  await vi.advanceTimersByTimeAsync(0)
+  FakeAudio.instances[0].onended?.()
+  expect(duck).toHaveBeenLastCalledWith(true)
+  ;(synth.speak.mock.calls[0][0] as FakeUtterance).onend?.()
+  expect(duck).toHaveBeenLastCalledWith(false)
+  speechService.speak('orange')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(duck).toHaveBeenLastCalledWith(true)
+  speechService.stop()
+  expect(duck).toHaveBeenLastCalledWith(false)
 })

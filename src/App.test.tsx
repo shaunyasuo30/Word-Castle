@@ -6,11 +6,18 @@ import App from './App'
 import { soundEffects } from './services/soundEffects'
 import { gameHistoryStorage } from './services/gameHistoryStorage'
 
+vi.mock('./components/SceneViewport', async () => {
+  const { useLayoutEffect } = await import('react')
+  return { default: ({connect}: import('./components/SceneViewport').SceneProps) => {
+    useLayoutEffect(() => { connect(() => {}); return () => connect(null) }, [connect])
+    return null
+  } }
+})
+
 beforeEach(() => {
   localStorage.clear()
   vi.stubGlobal('requestAnimationFrame', () => 1)
   vi.stubGlobal('cancelAnimationFrame', () => undefined)
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 

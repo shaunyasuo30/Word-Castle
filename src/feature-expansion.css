@@ -14,14 +14,6 @@
 .word-review-row { display: grid; grid-template-columns: 1fr 1.7fr 1fr; gap: 8px; align-items: center; padding: 5px 7px; border-bottom: 1px solid #e7dfdf; color: #485470; font-size: 11px; }
 .word-review-row small { text-align: right; font-weight: 800; }
 .result-actions { flex-wrap: wrap; }
-.virtual-keyboard { display: none; padding: 8px 6px 12px; background: #202d50; }
-.landscape-hint { display: none; margin: -4px 0 12px; color: #9ba7c7; font-size: 12px; font-weight: 800; }
-.virtual-keyboard-row { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
-.virtual-keyboard-row:nth-child(2) { width: 90%; margin-inline: auto; }
-.virtual-keyboard-row:nth-child(3) { width: 70%; margin-inline: auto; }
-.virtual-keyboard button { flex: 1; max-width: 58px; min-width: 0; min-height: 42px; border: 1px solid #a8b6db; border-radius: 7px; background: #edf3ff; color: #263a5b; font: 800 16px 'Nunito', sans-serif; touch-action: manipulation; }
-.virtual-keyboard button:active:not(:disabled) { background: #ffe4a6; transform: translateY(2px); }
-.virtual-keyboard button:disabled { opacity: .45; }
 .statistics-page { min-height: 100vh; padding-bottom: 45px; }
 .transfer-panel { padding: 14px 18px; margin-bottom: 18px; }
 .transfer-panel > strong { display: block; margin-bottom: 8px; color: #46526e; }
@@ -53,11 +45,6 @@ html[data-theme='night'] .statistics-page .stat-card span,
 html[data-theme='night'] .statistics-page .stats-section p { color: #c0cbe2; }
 html[data-theme='night'] .weak-word-list > div, html[data-theme='night'] .history-list > div { background: #1b294b; }
 html[data-theme='night'] .statistics-page .back-button, html[data-theme='night'] .statistics-page .brand-mini, html[data-theme='night'] .statistics-page h1 { color: #f9f4ff; }
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
-  .virtual-keyboard { display: block; }
-  .game-frame:fullscreen .virtual-keyboard { flex-shrink: 0; }
-  .game-frame:fullscreen .canvas-stage { max-height: 55vh; }
-}
 @media (max-width: 760px) {
   .game-frame:not(:fullscreen) .canvas-stage:has(.start-overlay),
   .game-frame:not(:fullscreen) .canvas-stage:has(.end-overlay) { aspect-ratio: auto; }
@@ -65,9 +52,7 @@ html[data-theme='night'] .statistics-page .back-button, html[data-theme='night']
   .game-frame:not(:fullscreen) .end-overlay { position: relative; inset: auto; min-height: 0; padding: 16px 10px; overflow: visible; }
   .game-frame:not(:fullscreen) .end-overlay .result-card { max-height: none; }
 }
-@media (max-width: 760px) and (orientation: portrait) {
-  .landscape-hint { display: block; }
-}
+
 @media (max-width: 680px) {
   .home-nav nav button:nth-child(2) { display: none; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -78,7 +63,6 @@ html[data-theme='night'] .statistics-page .back-button, html[data-theme='night']
   .game-setup { margin: 5px auto; }
 }
 @media (max-width: 480px) {
-  .virtual-keyboard button { min-height: 38px; font-size: 14px; }
   .stats-grid { gap: 8px; }
   .stat-card { padding: 12px; }
   .stat-card strong { font-size: 23px; }

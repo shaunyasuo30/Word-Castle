@@ -118,21 +118,26 @@ it('plays a clear, short shot at moderate volume and keeps recorded explosions',
   const sound = new SoundEffects()
   await sound.preload()
   const context = AudioContextMock.latest
-  expect(fetchRecording).toHaveBeenCalledTimes(5)
+  expect(fetchRecording).toHaveBeenCalledTimes(10)
   expect(fetchRecording.mock.calls[0][0]).toMatch(/\/sfx\/bomb_blast\.mp3$/)
   sound.play('shoot')
-  expect(context.recordingDurations).toHaveLength(0)
-  expect(context.oscillatorCount).toBe(2)
-  expect(Math.max(...context.stopTimes)).toBeLessThan(0.2)
-  expect(Math.max(...context.gains.map(node => node.gain.peak))).toBeGreaterThanOrEqual(0.09)
-  expect(Math.max(...context.gains.map(node => node.gain.peak))).toBeLessThan(0.12)
+  expect(context.recordingDurations).toHaveLength(1)
+  expect(context.recordingDurations[0]).toBeLessThan(.55)
+  const first = context.gains.at(-3)!.gain.peak
+  sound.play('shoot')
+  expect(context.recordingDurations[1]).toBeLessThan(.35)
+  expect(context.gains.at(-3)!.gain.peak).toBeLessThan(first)
   sound.play('explode')
-  sound.play('wall')
-  expect(context.recordingDurations).toEqual([1.4, 1.3, 1.1])
-  expect(context.oscillatorCount).toBe(2)
+  sound.play('roar',-.25)
+  sound.play('breath',-.62)
+  sound.play('wall',-.62)
+  expect(context.recordingDurations).toHaveLength(8)
+  expect(context.recordingDurations.slice(2,4)).toEqual([1.4,1.3])
+  expect(Math.max(...context.gains.map(node=>node.gain.peak))).toBeLessThan(.4)
+  const layers = context.oscillatorCount
   sound.setMuted(true)
   sound.play('shoot')
-  expect(context.oscillatorCount).toBe(2)
+  expect(context.oscillatorCount).toBe(layers)
 })
 
 it('plays spoken announcements over the opening and ending music', async () => {
@@ -147,7 +152,7 @@ it('plays spoken announcements over the opening and ending music', async () => {
   expect(context.recordingDurations).toEqual([0.86, 1.75, 2.05])
 })
 
-it('plays the shot when a bullet launches without a second cue on hit', async () => {
+it('layers a short impact on a successful hit without replaying the blast', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }))
   const sound = new SoundEffects()
   await sound.preload()
@@ -161,7 +166,21 @@ it('plays the shot when a bullet launches without a second cue on hit', async ()
   engine.shoot('a')
   for (let i = 0; i < 9; i++) engine.update(0.05)
 
-  expect(context.recordingDurations).toHaveLength(0)
-  expect(context.oscillatorCount).toBe(2)
+  expect(context.recordingDurations).toHaveLength(1)
+  expect(context.oscillatorCount).toBe(3)
   expect(context.gains.at(-1)?.gain.peak).toBeLessThan(0.1)
+})
+
+it('reduces effects during speech independently of the saved player volume and mute', () => {
+  const sound = new SoundEffects()
+  sound.setSpeaking(true)
+  sound.unlock()
+  const [master, speechBus] = AudioContextMock.latest.gains
+  expect(speechBus.gain.value).toBeCloseTo(.14)
+  sound.applyVolume(57)
+  expect(master.gain.value).toBeCloseTo(.57)
+  sound.setMuted(true)
+  sound.setSpeaking(false)
+  expect(master.gain.value).toBe(0)
+  expect(speechBus.gain.value).toBe(1)
 })

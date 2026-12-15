@@ -10,6 +10,8 @@ import './atmosphere.css'
 import './brand.css'
 import './feature-expansion.css'
 import './dictionary.css'
+import './components/scene.css'
+import './castle-ui.css'
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

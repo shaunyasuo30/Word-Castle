@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, BookOpen, Crosshair, Flag, Medal, RotateCcw, Trophy } from 'lucide-react'
 import BrandMark from './BrandMark'
 import { gameHistoryStorage } from '../services/gameHistoryStorage'
 import { learningStatsStorage } from '../services/learningStatsStorage'
@@ -16,6 +16,7 @@ export default function StatisticsPage({ onBack }: Props) {
     word.correctAttempts / Math.max(1, word.correctAttempts + word.wrongAttempts) >= 0.9 &&
     word.completed >= word.missed * 2).length
   const weak = stats.filter(word => weakness(word) > 0).sort((a, b) => weakness(b) - weakness(a))
+  const icons = [Flag,BookOpen,Crosshair,Medal,RotateCcw,Trophy]
   const bestScore = summary.bestScore
 
   return <div className="statistics-page page-shell">
@@ -25,15 +26,20 @@ export default function StatisticsPage({ onBack }: Props) {
       {[
         ['Tổng số ván', games], ['Từ đã luyện', practiced], ['Độ chính xác trung bình', `${averageAccuracy}%`],
         ['Từ đã thành thạo', mastered], ['Từ yếu', weak.length], ['Điểm cao nhất', bestScore],
-      ].map(([label, value]) => <div className="stat-card panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+      ].map(([label, value],i) => {
+        const Icon = icons[i]
+        return <div className="stat-card panel" key={label}>
+          <Icon aria-hidden="true"/><span>{label}</span><strong>{value}</strong>
+        </div>
+      })}
     </div>
-    <section className="stats-section panel"><h2>Từ cần luyện thêm</h2>
+    <div className="reports"><section className="stats-section panel"><h2>Từ cần luyện thêm</h2>
       {weak.length ? <div className="weak-word-list">{weak.slice(0, 10).map(word => <div key={`${word.setId}:${word.wordId}`}><strong>{word.word}</strong><span>{word.meaning}</span><small>Sai {word.wrongAttempts} chữ · Bỏ lỡ {word.missed} lần</small></div>)}</div>
         : <p>Chưa có từ yếu được ghi nhận.</p>}
     </section>
     <section className="stats-section panel"><h2>Ván gần đây</h2>
       {history.length ? <div className="history-list">{history.slice(0, 10).map(game => <div key={game.id}><strong>{game.setName}</strong><span>{new Date(game.playedAt).toLocaleString('vi-VN')} · {game.score} điểm · {game.accuracy}% chính xác</span></div>)}</div>
         : <p>Chưa có ván nào được lưu.</p>}
-    </section>
+    </section></div>
   </div>
 }

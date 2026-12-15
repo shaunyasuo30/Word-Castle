@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GameEngine } from './GameEngine'
+import { dragonPose } from './dragonFlight'
 import type { GameConfig, GameSoundEvent } from './types'
 
 const config: GameConfig = { fallingSpeed: 0, bulletSpeed: 1200, startingLives: 3, baseScore: 100 }
@@ -11,6 +12,62 @@ function advance(engine: GameEngine, seconds: number): void {
 }
 
 describe('GameEngine', () => {
+  it('spawns one dragon per word and only defeats it with the last correct letter', () => {
+    const pair = [...words, { id: '2', word: 'cat', meaning: 'mèo' }]
+    const engine = new GameEngine(pair, config)
+    engine.queue.splice(0, pair.length, ...pair)
+    expect(dragonPose(engine, false)).toBeNull()
+    advance(engine, 3.7)
+    expect(dragonPose(engine, false)?.wordNumber).toBe(1)
+    expect(engine.dragonHealth).toBe(2)
+    engine.shoot('a')
+    advance(engine, .25)
+    expect(engine.dragonHealth).toBe(1)
+    expect(engine.hitTimer).toBeGreaterThan(0)
+    expect(engine.impacts.at(-1)).toMatchObject({correct:true,final:false})
+    engine.shoot('x')
+    advance(engine, .3)
+    expect(engine.impacts.at(-1)).toMatchObject({correct:false,final:false})
+    expect(engine.dragonHealth).toBe(1)
+    expect(engine.destroyed).toBe(0)
+    expect(engine.state).toBe('PLAYING')
+    engine.shoot('b')
+    engine.shoot('c')
+    advance(engine, .4)
+    expect(engine.impacts.at(-1)).toMatchObject({correct:true,final:true})
+    expect(engine.dragonHealth).toBe(0)
+    expect(engine.destroyed).toBe(1)
+    expect(dragonPose(engine, false)?.defeat).toBeGreaterThan(0)
+    advance(engine, 1.2)
+    expect(engine.impacts).toHaveLength(0)
+    expect(dragonPose(engine, false)).toBeNull()
+    advance(engine, 1.5)
+    expect(dragonPose(engine, false)?.wordNumber).toBe(2)
+    expect(engine.dragonHealth).toBe(3)
+    expect(engine.bullet).toBeNull()
+    expect(engine.pendingKeys).toEqual([])
+  })
+
+  it('lets an unfinished dragon hit the wall once and retreat alive', () => {
+    const engine = new GameEngine(words, config)
+    advance(engine, 3.7)
+    const before = dragonPose(engine, false)!
+    engine.shoot('a')
+    advance(engine, .4)
+    engine.setFallingSpeed(48)
+    advance(engine, 8.1)
+    const after = dragonPose(engine, false)!
+    expect(after.size).toBeGreaterThan(before.size)
+    expect(after.retreat).toBeGreaterThan(0)
+    expect(after.defeat).toBe(0)
+    expect(engine.dragonHealth).toBe(1)
+    expect(engine.lives).toBe(2)
+    expect(engine.destroyed).toBe(0)
+    expect(engine.shoot('b')).toBe(false)
+    advance(engine, 2)
+    expect(engine.lives).toBe(2)
+    expect(dragonPose(engine, false)).toBeNull()
+  })
   it('announces GO once before the first word appears', () => {
     const engine = new GameEngine(words, config)
     const sounds: GameSoundEvent[] = []
@@ -22,21 +79,21 @@ describe('GameEngine', () => {
     expect(engine.state).toBe('PLAYING')
   })
 
-  it('aims the cannon and projectile at the next letter cell', () => {
+  it('keeps targeting the same dragon after a correct letter', () => {
     const engine = new GameEngine(words, config)
     advance(engine, 3.7)
-    engine.wordX = 500
+    engine.wordX = 428
     advance(engine, 0.4)
     const first = engine.getTargetPoint()
     const firstAngle = engine.aimAngle
-    expect(first.x).toBeLessThan(engine.wordX)
+    expect(first.x).toBe(engine.wordX)
     expect(firstAngle).toBeLessThan(0)
     engine.shoot('a')
     advance(engine, 0.4)
     expect(engine.letterIndex).toBe(1)
-    expect(engine.getTargetPoint().x - first.x).toBe(48)
+    expect(engine.getTargetPoint()).toEqual(first)
     advance(engine, 0.4)
-    expect(engine.aimAngle).toBeGreaterThan(firstAngle)
+    expect(engine.aimAngle).toBeCloseTo(firstAngle, 2)
   })
 
   it('keeps rapid letters in order while one projectile is in flight', () => {
@@ -87,7 +144,7 @@ describe('GameEngine', () => {
     expect(engine.state).toBe('VICTORY')
   })
 
-  it('charges exactly one life for a wall hit and ends after the last missed word', () => {
+  it('wins with two lives even when the last word was missed', () => {
     const engine = new GameEngine(words, { ...config, fallingSpeed: 1000 })
     advance(engine, 3.7)
     advance(engine, 1)
@@ -95,7 +152,7 @@ describe('GameEngine', () => {
     expect(engine.lives).toBe(2)
     expect(engine.missed).toBe(1)
     advance(engine, 0.9)
-    expect(engine.state).toBe('GAME_OVER')
+    expect(engine.state).toBe('VICTORY')
     expect(engine.lives).toBe(2)
     advance(engine, 2)
     expect(engine.missed).toBe(1)
@@ -112,6 +169,17 @@ describe('GameEngine', () => {
     expect(engine.state).toBe('WORD_REVEALED')
     expect(engine.lives).toBe(3)
     expect(engine.missed).toBe(0)
+  })
+
+  it('wins with one life when two dragons reach the wall', () => {
+    const engine = new GameEngine([...words, {...words[0], id:'other'}],{...config,fallingSpeed:1000})
+    const cues: GameSoundEvent[] = []
+    engine.onSound = cue => cues.push(cue)
+    advance(engine,8)
+    expect(engine.lives).toBe(1)
+    expect(engine.state).toBe('VICTORY')
+    expect(cues.filter(cue=>cue==='roar')).toHaveLength(2)
+    expect(cues.at(-1)).toBe('victory')
   })
 
   it('reaches zero lives after three separate missed words', () => {
@@ -148,10 +216,19 @@ describe('GameEngine', () => {
     engine.setFallingSpeed(48)
     engine.wordY = 433
     advance(engine, 0.1)
-    expect(sounds).toContain('wall')
+    expect(sounds).toContain('breath')
+    expect(engine.breaches).toHaveLength(0)
+    engine.pause()
+    advance(engine,.5)
+    expect(sounds).not.toContain('wall')
+    engine.resume()
+    advance(engine,.35)
+    expect(engine.breaches).toEqual([engine.attackColumn])
+    expect(engine.shake).toBeGreaterThan(0)
+    expect(sounds.filter(event => event === 'wall')).toHaveLength(1)
     expect(engine.snapshot.activeWord?.word).toBe('ab')
     advance(engine, 1.2)
-    expect(sounds).toContain('game-over')
+    expect(sounds).toContain('victory')
   })
 
   it('freezes the countdown, projectile, time and letter input while paused', () => {
