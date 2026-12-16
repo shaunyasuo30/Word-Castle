@@ -71,7 +71,7 @@ export function tintScales(geometry: BufferGeometry, color: string) {
   geometry.userData.color = color
 }
 
-export function dragonHead() {
+export function dragonHead(boss=false) {
   const { oval,taper,finish } = part()
   oval([0,.02,0],[.47,.36,.42],'scale')
   oval([0,-.105,.35],[.325,.172,.32],'scale')
@@ -79,8 +79,17 @@ export function dragonHead() {
   oval([0,-.235,.44],[.22,.038,.185],'#ff5726')
   for (const s of [-1,1]) {
     // Swept crown horns and cheek blades.
-    taper([s*.24,.19,-.1],[s*.47,.47,-.31],.152,.091,gold)
-    taper([s*.47,.47,-.31],[s*.57,.73,-.64],.094,0,ivory)
+    if (boss) {
+      taper([s*.24,.19,-.1],[s*.57,.43,-.24],.165,.11,armor)
+      taper([s*.57,.43,-.24],[s*.68,.69,-.26],.12,.065,gold)
+      taper([s*.68,.69,-.26],[s*.62,.88,-.28],.067,0,ivory)
+      taper([0,.29,.23],[s*.34,.32,.11],.1,.083,gold)
+      taper([s*.22,.29,.16],[s*.34,.66,.04],.102,.017,gold)
+      oval([s*.34,.66,.04],[.038,.054,.04],'#40ecff')
+    } else {
+      taper([s*.24,.19,-.1],[s*.47,.47,-.31],.152,.091,gold)
+      taper([s*.47,.47,-.31],[s*.57,.73,-.64],.094,0,ivory)
+    }
     taper([s*.29,.12,-.13],[s*.62,.36,-.43],.14,0,armor)
     taper([s*.31,-.1,.05],[s*.57,-.17,-.27],.14,0,'scale')
     taper([s*.29,-.14,.07],[s*.53,-.27,-.14],.085,0,gold)
@@ -96,7 +105,11 @@ export function dragonHead() {
     taper([s*.2,-.174,.56],[s*.19,-.318,.56],.046,0,ivory)
     taper([s*.115,-.19,.614],[s*.11,-.267,.62],.028,0,ivory)
   }
-  taper([0,.2,0],[0,.54,-.3],.13,0,armor)
+  if (boss) {
+    taper([0,.28,.21],[0,.77,.09],.155,.014,gold)
+    oval([0,.47,.29],[.078,.126,.048],armor)
+    oval([0,.47,.32],[.055,.099,.045],'#40ecff')
+  } else taper([0,.2,0],[0,.54,-.3],.13,0,armor)
   oval([0,.226,.308],[.07,.125,.049],gold)
   oval([0,.226,.35],[.04,.09,.029],'#ffe698')
   return finish()
@@ -131,15 +144,31 @@ export function wingRoot() {
   return finish()
 }
 
-export function wingFan() {
+export function wingFan(boss=false) {
   const { triangle,taper,oval,finish } = part()
   const wrist: Point = [0,0,0]
   const outline: Point[] = [
     [0,-.56,-.52],[.23,-.48,-.46],[.47,-.82,-.47],[.63,-.55,-.39],
     [.97,-.78,-.35],[1.09,-.43,-.29],[1.55,-.49,-.22],[1.14,-.07,-.095],[.53,.14,0],
   ]
+  if (boss) {
+    outline[2]=[.43,-.94,-.47]
+    outline[4]=[1.02,-.93,-.35]
+    outline[6]=[1.67,-.59,-.22]
+  }
   for (let i=0;i<outline.length-1;i++) {
-    triangle(wrist,outline[i],outline[i+1],i%2 ? 'scale' : '#317189')
+    if (boss && (i===2 || i===4)) {
+      // Notches are part of the membrane and deform with the wrist.
+      const [x,y,z]=outline[i]
+      const cut:Point[]=[outline[i],[x+.065,y+.14,z],[x-.023,y+.46,z+.14],[x+.132,y+.24,z+.04],outline[i+1]]
+      for(let k=1;k<cut.length;k++) {
+        triangle(wrist,cut[k-1],cut[k],'#512580')
+        taper(cut[k-1],cut[k],.014,.01,armor)
+      }
+      taper(wrist,outline[i],.043,.012,gold)
+      continue
+    }
+    triangle(wrist,outline[i],outline[i+1],i%2 ? 'scale' : boss ? '#512580' : '#317189')
     if (i<6) taper(outline[i],outline[i+1],.019,.013,armor)
     if (i%2===0) taper(wrist,outline[i],.042,.009,armor)
   }
@@ -147,6 +176,7 @@ export function wingFan() {
   taper(wrist,outline[8],.08,.055,armor)
   taper(wrist,[.53,.18,.05],.027,.011,gold)
   oval(wrist,[.104,.106,.087],gold)
+  if (boss) taper(wrist,[.27,.36,-.1],.079,0,gold)
   taper(wrist,[.05,.29,-.08],.068,0,ivory)
   return finish()
 }

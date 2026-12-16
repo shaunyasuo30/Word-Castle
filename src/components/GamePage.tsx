@@ -1,3 +1,4 @@
+import { maps, readMap, saveMap, type MapId } from '../game/maps'
 import { modes, readQuality, saveQuality, type QualityMode } from '../game/quality'
 import BrandMark from './BrandMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -105,6 +106,7 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
   const [accent, setAccent] = useState<Accent>(() => speechService.getAccent())
   const [voiceURI, setVoiceURI] = useState(() => speechService.getSelectedVoiceURI())
   const [recording, setRecording] = useState(() => speechService.getCurrentRecording())
+  const [mapId,setMapId] = useState(readMap)
   const [quality,setQuality] = useState(readQuality)
   const qualityRef = useRef(quality)
   const themeRef = useRef(theme)
@@ -282,7 +284,7 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
       {snapshot.combo > 1 && <div className="combo-indicator" role="status">Combo x{snapshot.combo}</div>}
       <div className="canvas-wrap"><div className="canvas-stage">
         {(graphics === 'loading' || graphics === '3d') &&
-          <SceneViewport shakeEnabled={shakeEnabled} theme={theme} connect={connect} onFailure={handleSceneFailure} />}
+          <SceneViewport mapId={mapId} shakeEnabled={shakeEnabled} theme={theme} connect={connect} onFailure={handleSceneFailure} />}
         {snapshot.paused && graphics === '3d' && <div className="center-overlay pause-overlay"><h2>Đã tạm dừng</h2><button className="button button-primary" onClick={togglePause}><Play size={18} /> Resume</button></div>}
         {graphics === 'failed' && <div className="center-overlay pause-overlay" role="alert">
           <h2>Không thể mở cảnh 3D</h2>
@@ -294,10 +296,16 @@ function GameSession({ set, onHome, onReplay, onReview, forcedWords, theme = 'ni
           ? <div className="center-overlay countdown-overlay"><span>SẴN SÀNG CHƯA?</span><strong key={snapshot.countdown} className={snapshot.countdown === 'GO!' ? 'go' : ''}>{snapshot.countdown}</strong><small>Chuẩn bị nghe từ đầu tiên</small></div>
           : <div className="center-overlay start-overlay">
           <div className="castle-setup">
-            <span className="eyebrow" role="status">{graphics === 'loading' ? 'Đang dựng lâu đài 3D…' : 'ROYAL CASTLE  ·  3D'}</span>
+            <span className="eyebrow" role="status">{graphics === 'loading' ? 'Đang dựng lâu đài 3D…' : maps[mapId]+'  ·  3D'}</span>
             <h2>Bảo vệ lâu đài!</h2>
             <p>Gõ đúng cả từ để hạ rồng. Mỗi lần thành bị phá, bạn mất 1 mạng. Hết bộ từ mà còn ít nhất 1 trong 3 mạng là thắng.</p>
             <div className="game-setup">
+              <div role="group" aria-label="Chọn bản đồ">
+                <strong>BẢN ĐỒ</strong>
+                <div>{(Object.keys(maps) as MapId[]).map(id=>
+                  <button type="button" key={id} className={mapId===id?'active':''} aria-pressed={mapId===id}
+                    onClick={()=>{setMapId(id);saveMap(id)}}>{maps[id]}</button>)}</div>
+              </div>
             <div role="group" aria-label="Chế độ luyện tập"><strong>CHẾ ĐỘ LUYỆN</strong><div>{forcedWords ? <span>Ôn lại từ sai · {selectedWords.length} từ</span> : ([['all', 'Tất cả từ'], ['weak', 'Từ yếu'], ['review', 'Ôn lại']] as const).map(([value, label]) => <button type="button" key={value} className={mode === value ? 'active' : ''} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}</div></div><div role="group" aria-label="Độ khó"><strong>ĐỘ KHÓ</strong><div>{([['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['custom', 'Custom']] as const).map(([value, label]) => <button type="button" key={value} className={difficulty === value ? 'active' : ''} aria-pressed={difficulty === value} onClick={() => changeDifficulty(value)}>{label}</button>)}</div></div></div><div className="start-actions"><button className="button button-primary button-large" disabled={graphics === 'loading'} onClick={beginGame}><Volume2 size={20} /> {speechAvailable ? 'Bật âm thanh & bắt đầu' : 'Bắt đầu không có âm thanh'}</button><button className="button button-ghost preview-voice" onClick={() => speechService.preview()} disabled={!speechAvailable}><Volume1 size={18} /> Nghe thử từ “hello”</button></div>
             <small className="castle-voice">Giọng dự phòng · {activeVoice?.name ?? 'Mặc định trên máy'}</small>
           </div></div>)}

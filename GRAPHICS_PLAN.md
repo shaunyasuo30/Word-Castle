@@ -152,6 +152,25 @@ Cảnh ban ngày 1920 × 1080, ba lượt liên tiếp 60 giây mỗi chế đ�
 
 Tự động đạt mục tiêu trung vị, p95 vẫn cao hơn 22 ms. Lượt này đo trước khi giới hạn vùng cập nhật dữ liệu hạt trên GPU. Tiết kiệm đo trên bản cuối sau khi sửa lịch vẽ phản hồi nhanh. Phép đo Tiết kiệm ban đầu đạt 29 FPS và p95 47,8 ms ở lượt đầu. Các số liệu chỉ đại diện cho kịch bản gõ 10 chữ. Chưa xác nhận riêng trên GPU tích hợp và GPU rời, chưa bật thêm bóng động.
 
+## Đợt 5 · Đèo tuyết và rồng vương miện
+
+Chọn **Thung lũng** hoặc **Đèo tuyết** trước khi bắt đầu ván. Thung lũng là mặc định. Trình duyệt ghi nhớ bản đồ cho cả trang chủ và lần chơi sau. Chuyển ngày đêm không làm đổi bản đồ. Ở Đèo tuyết, 540 bông tuyết dùng chung một lần vẽ, giảm còn 216 ở mật độ 40%. Chế độ giảm chuyển động giữ tuyết đứng yên và cố định ánh sáng trên vảy.
+
+Rồng vương miện tím xuất hiện ở từ cuối của bộ đang luyện, kể cả bộ một từ. Sừng, ngọc và màng cánh dùng chuyển động của bộ phận tương ứng. Số chữ, vị trí va chạm, nhịp đọc, thời gian bay và điều kiện thắng vẫn do game hiện tại quyết định.
+
+Mở phòng thử bằng `npm run graphics`, chọn bản đồ và bật **Rồng cuối**. Dùng **Rồng xa**, **14 chữ**, **Vỡ tường** và **Tan biến** để kiểm tra khả năng đọc. Phép đo **3 × 60 s** cũng dùng bản đồ và loại rồng đã chọn.
+
+| Cảnh Gõ nhanh ban ngày, 1600 × 787 | Lần vẽ | Tam giác |
+|---|---:|---:|
+| Thung lũng, rồng thường | 47 | 71.914 |
+| Đèo tuyết, rồng thường | 48 | 76.794 |
+| Đèo tuyết, rồng vương miện | 48 | 77.750 |
+| Đèo tuyết, rồng vương miện, sau khi lưu nền | 36 | 25.232 |
+
+Số liệu nền lưu chỉ gồm khung sau khi tạo bộ đệm. Đợt này tiếp tục dùng mô hình Three.js hiện tại. Bản đồ núi lửa và mô hình GLB có bộ xương nằm ngoài bản thử.
+
+Ngày 16/12/2026, lượt đầu với Đèo tuyết và rồng cuối, ban ngày, Tự động, 1920 × 1080 đạt trung vị 57 FPS và p95 32,2 ms trên 3.016 khung trong 60 giây. Hai lượt tiếp theo bị gián đoạn với p95 trên 1.000 ms. Tab mới cũng cập nhật chậm ở cả Đèo tuyết lẫn Thung lũng. Chưa xác định nguyên nhân và chưa đủ ba lượt ổn định để kết luận về hiệu năng. Cần đo lại trên máy chơi thực tế trước khi tăng độ phức tạp mô hình.
+
 ## 4. Bảng kiểm trước khi duyệt
 
 | Cảnh | Lỗi cần tìm |

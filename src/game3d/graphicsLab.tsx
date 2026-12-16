@@ -1,3 +1,4 @@
+import { maps, type MapId } from '../game/maps'
 // Separate Vite entry. No speech, history, saved settings or real keyboard input.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -11,9 +12,11 @@ import type { DrawScene } from '../game/sessionLoop'
 import GameScene from './GameScene'
 
 const scenes = ['Trang chủ','Rồng xa','14 chữ','Gõ nhanh','Hạ rồng','Phá thành','A đến N','O đến Z','Trái','Giữa','Phải','Trúng đòn','Tan biến','Vỡ tường','10 chữ']
-function fixture(index:number) {
-  const engine = new GameEngine([],GAME_CONFIG)
-  engine.word = {id:'sample',word:['dragon','cat','responsibility','castle','emerald','dragon','abcdefghijklmn','opqrstuvwxyz'][index] ?? 'dragon',meaning:''}
+function fixture(index:number,boss:boolean) {
+  const word = {id:'sample',word:['dragon','cat','responsibility','castle','emerald','dragon','abcdefghijklmn','opqrstuvwxyz'][index] ?? 'dragon',meaning:''}
+  const engine = new GameEngine(boss?[word]:[],GAME_CONFIG)
+  engine.queue.length=0
+  engine.word=word
   engine.state = 'PLAYING'
   engine.wordNumber = 1
   engine.wordX = [545,400,600,455,520,570,500,500][index]
@@ -71,12 +74,14 @@ function step(engine:GameEngine, seconds:number) {
   for(let dt=seconds;dt>1e-7;dt-=1/60) engine.update(Math.min(dt,1/60))
 }
 
-function poseFor(index:number, engine:GameEngine) {
+function poseFor(index:number, engine:GameEngine, boss:boolean) {
   return index===0 ? {x:545,y:244,progress:.46,size:151,hit:0,defeat:0,retreat:0,
-    wordNumber:1,color:'#1dd6aa',tilt:0} : dragonPose(engine,false)
+    boss,wordNumber:1,color:boss ? '#8c47dc' : '#1dd6aa',tilt:0} : dragonPose(engine,false)
 }
 
 function Lab() {
+  const [mapId,setMapId]=useState<MapId>('castle')
+  const [boss,setBoss]=useState(false)
   const [bench,setBench]=useState(false)
   const [quality,setQuality]=useState<QualityMode>('auto')
   const [index,choose] = useState(3)
@@ -93,14 +98,14 @@ function Lab() {
   const onFailure = useCallback(()=>fail(true),[])
   const [draw,setDraw] = useState<DrawScene|null>(null)
   const connect = useCallback((next:DrawScene|null)=>setDraw(()=>next),[])
-  const key = 'graphics-'+index+'-'+night+'-'+cached+'-'+moment+'-'+reduced
+  const key = 'graphics-'+mapId+'-'+boss+'-'+index+'-'+night+'-'+cached+'-'+moment+'-'+reduced
   const [saved,save] = useState('')
   useEffect(()=>{
     show(false)
     save(sessionStorage.getItem(key) ?? '')
     if (!draw) return
-    if (bench && output.current) return benchmark(draw,renderer,output.current,quality,night,onFailure)
-    let engine = fixture(index)
+    if (bench && output.current) return benchmark(draw,renderer,output.current,quality,night,onFailure,boss)
+    let engine = fixture(index,boss)
     let elapsed=0
     const start = performance.now()
     let raf=0, last=0, report=0
@@ -109,11 +114,11 @@ function Lab() {
       const time = moment+(running?(now-start)/1000:0)
       if(index>=11) {
         const age=time%(index===13?1.15:index===14?3.5:2.6)
-        if(age<elapsed) { engine=fixture(index); elapsed=0 }
+        if(age<elapsed) { engine=fixture(index,boss); elapsed=0 }
         step(engine,age-elapsed)
         elapsed=age
       }
-      const pose = reduced ? dragonPose(engine,true) : poseFor(index,engine)
+      const pose = reduced && index!==0 ? dragonPose(engine,true) : poseFor(index,engine,boss)
       draw({time,engine,pose,reduced,cacheBackground:cached})
       if (last && now-start>1000 && times.length<3600) times.push(now-last)
       last=now
@@ -130,12 +135,12 @@ function Lab() {
     }
     raf=requestAnimationFrame(tick)
     return ()=>cancelAnimationFrame(raf)
-  },[draw,key,index,cached,running,moment,reduced,bench,quality,onFailure])
+  },[draw,key,index,cached,running,moment,reduced,bench,quality,onFailure,boss])
   function capture() {
     if (!renderer.current || !draw) return
-    const engine=fixture(index)
+    const engine=fixture(index,boss)
     if(index>=11) step(engine,moment%(index===13?1.15:index===14?3.5:2.6))
-    const pose = reduced ? dragonPose(engine,true) : poseFor(index,engine)
+    const pose = reduced && index!==0 ? dragonPose(engine,true) : poseFor(index,engine,boss)
     draw({time:moment,engine,pose,reduced,cacheBackground:cached})
     const url=renderer.current.domElement.toDataURL('image/jpeg',.9)
     try { sessionStorage.setItem(key,url) } catch { window.alert('Bộ nhớ tạm đã đầy.') }
@@ -157,13 +162,17 @@ function Lab() {
       {moment.toFixed(2)} s
       <label><input type="checkbox" checked={reduced} onChange={e=>reduce(e.target.checked)}/>Giảm chuyển động</label>
       </>}
+      <select aria-label="Bản đồ" disabled={bench} value={mapId} onChange={e=>setMapId(e.target.value as MapId)}>
+        {Object.entries(maps).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+      <label><input type="checkbox" disabled={bench} checked={boss} onChange={e=>setBoss(e.target.checked)}/>Rồng cuối</label>
       <select aria-label="Đồ họa khi đo" disabled={bench} value={quality} onChange={e=>setQuality(e.target.value as QualityMode)}>
         {Object.entries(modes).map(([id,name])=><option key={id} value={id}>{name}</option>)}
       </select>
       <button disabled={!draw} onClick={()=>{run(false);setBench(!bench)}}>{bench?'Thoát phép đo':'3 × 60 s'}</button>
       {error && 'Lỗi WebGL'}
     </header>
-    <main style={bench?{width:1920/(quality==='eco'?1:Math.min(1.5,Math.max(1,devicePixelRatio))),maxHeight:'none'}:undefined}><GameScene theme={night?'night':'day'} connect={connect} onFailure={onFailure} onRender={onRender}/>
+    <main style={bench?{width:1920/(quality==='eco'?1:Math.min(1.5,Math.max(1,devicePixelRatio))),maxHeight:'none'}:undefined}><GameScene mapId={mapId} theme={night?'night':'day'} connect={connect} onFailure={onFailure} onRender={onRender}/>
       {compare && <img src={saved} alt="Mốc trước thay đổi"/>}
     </main>
     <output style={bench?{position:'fixed',inset:'auto 0 0',background:'#10182e',whiteSpace:'pre-line'}:undefined} ref={output}/>

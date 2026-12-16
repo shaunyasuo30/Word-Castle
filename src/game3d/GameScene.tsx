@@ -1,3 +1,4 @@
+import Snow from './Snow'
 import { masonry } from './masonry'
 import { lightRig } from './lighting'
 import { BATTLEMENTS } from '../game/config'
@@ -69,7 +70,7 @@ function Firelight({ side, night }: { side: number; night: boolean }) {
 
 type Props = SceneProps & { onRender?: (renderer: import('three').WebGLRenderer) => void }
 
-function Scene({ theme, shakeEnabled=true, connect, onFailure, onRender }: Props) {
+function Scene({ theme, mapId="castle", shakeEnabled=true, connect, onFailure, onRender }: Props) {
   const rig = lightRig[theme]
   const blocks = useMemo(()=>BATTLEMENTS.map(i=>masonry(i,theme==='day')),[theme])
   useLayoutEffect(()=>()=>blocks.forEach(b=>b.dispose()),[blocks])
@@ -151,11 +152,11 @@ function Scene({ theme, shakeEnabled=true, connect, onFailure, onRender }: Props
     scene.background = null
     if (terrain.current) terrain.current.visible = true
     advance(frame.current.time, false)
-  }, [advance, scene, size, theme])
+  }, [advance, scene, size, theme, mapId])
 
   return <>
     <group ref={terrain}>
-    <RoyalCastle day={theme === 'day'} />
+    <RoyalCastle winter={mapId==="snow"} day={theme === 'day'} />
     {theme === 'night' && <Starlight />}
     {[-1, 1].map(side => <group key={side} position={[side * 3.4, 1, 5]}>
       <Firelight side={side} night={theme === 'night'} />
@@ -182,6 +183,7 @@ function Scene({ theme, shakeEnabled=true, connect, onFailure, onRender }: Props
         </group>
       </group>)}
     </group>
+    {mapId==='snow' && <Snow frame={frame} />}
     <Actors frame={frame} night={theme==='night'} />
     <Battle frame={frame} />
     </group>

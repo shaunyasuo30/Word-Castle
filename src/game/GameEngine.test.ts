@@ -12,13 +12,34 @@ function advance(engine: GameEngine, seconds: number): void {
 }
 
 describe('GameEngine', () => {
+  it('uses the original final word for the crowned dragon even in a one-word round',()=>{
+    const engine=new GameEngine(words,config)
+    const speech:string[]=[]
+    engine.onWord=word=>speech.push(word)
+    advance(engine,3.7)
+    expect(speech).toEqual(['ab'])
+    expect(dragonPose(engine,true)).toMatchObject({boss:true,wordNumber:1})
+    expect(engine.dragonHealth).toBe(2)
+    engine.shoot('a')
+    engine.shoot('x')
+    advance(engine,.55)
+    expect(engine.dragonHealth).toBe(1)
+    expect(engine.state).toBe('PLAYING')
+    engine.shoot('b')
+    advance(engine,.3)
+    expect(engine.state).toBe('WORD_REVEALED')
+    expect(dragonPose(engine,false)?.boss).toBe(true)
+    advance(engine,3)
+    expect(engine.state).toBe('VICTORY')
+    expect(speech).toEqual(['ab'])
+  })
   it('spawns one dragon per word and only defeats it with the last correct letter', () => {
     const pair = [...words, { id: '2', word: 'cat', meaning: 'mèo' }]
     const engine = new GameEngine(pair, config)
     engine.queue.splice(0, pair.length, ...pair)
     expect(dragonPose(engine, false)).toBeNull()
     advance(engine, 3.7)
-    expect(dragonPose(engine, false)?.wordNumber).toBe(1)
+    expect(dragonPose(engine, false)).toMatchObject({wordNumber:1,boss:false})
     expect(engine.dragonHealth).toBe(2)
     engine.shoot('a')
     advance(engine, .25)
@@ -42,7 +63,7 @@ describe('GameEngine', () => {
     expect(engine.impacts).toHaveLength(0)
     expect(dragonPose(engine, false)).toBeNull()
     advance(engine, 1.5)
-    expect(dragonPose(engine, false)?.wordNumber).toBe(2)
+    expect(dragonPose(engine, false)).toMatchObject({wordNumber:2,boss:true})
     expect(engine.dragonHealth).toBe(3)
     expect(engine.bullet).toBeNull()
     expect(engine.pendingKeys).toEqual([])

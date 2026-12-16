@@ -22,12 +22,13 @@ export function dragonPose(engine: GameEngine, reduced: boolean) {
   const retreat = state === 'WALL_HIT'
     ? 1 - transitionTimer / (lives === 0 ? FINAL_WALL_HIT_DURATION : WALL_HIT_DURATION) : 0
   const exit = Math.max(0, (retreat - .5) / .5)
+  const boss = wordNumber>0 && wordNumber===engine.total
   const size = (78 + 32 * progress) * (1 - defeat ** 4) * (1 - .63 * exit)
   return {
     x: x + (reduced ? 0 : (x < 500 ? -1 : 1) * exit * 720),
     y: y - hit * 9 + (reduced ? 0 : 36 * defeat ** 2 - 340 * exit - 46*Math.min(1,retreat*6)),
-    progress, size, hit, defeat, retreat, wordNumber,
-    color: colors[(wordNumber-1)%colors.length],
+    progress, size, hit, defeat, retreat, wordNumber, boss,
+    color: boss ? '#8c47dc' : colors[(wordNumber-1)%colors.length],
     tilt: reduced ? 0 : hit * .15 - defeat ** 2 * 1.45 - .5 * exit,
   }
 }

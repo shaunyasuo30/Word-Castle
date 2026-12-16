@@ -6,7 +6,7 @@ import { GameEngine } from '../game/GameEngine'
 
 // Run the real session loop against a silent ten-letter round. Reuse the renderer, as on replay.
 export function benchmark(draw:DrawScene, renderer:{current:WebGLRenderer|null}, output:HTMLOutputElement,
-  mode:QualityMode, night:boolean, fail:()=>void) {
+  mode:QualityMode, night:boolean, fail:()=>void, boss=false) {
   const results:string[]=[]
   let samples:number[]=[]
   let start=0, previous=0, lastReport=0, rounds=0, updates=0, draws=0
@@ -44,9 +44,11 @@ export function benchmark(draw:DrawScene, renderer:{current:WebGLRenderer|null},
     clock(performance.now())
   }
   function restart(){
-    engine=new GameEngine([],GAME_CONFIG)
+    const word={id:'bench',word:'watermelon',meaning:''}
+    engine=new GameEngine(boss?[word]:[],GAME_CONFIG)
+    engine.queue.length=0
     engine.state='PLAYING'
-    engine.word={id:'bench',word:'watermelon',meaning:''}
+    engine.word=word
     engine.wordY=230
     engine.wordNumber=1
     engine.started=true

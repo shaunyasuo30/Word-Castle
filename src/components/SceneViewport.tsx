@@ -1,3 +1,4 @@
+import type { MapId } from '../game/maps'
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { DrawScene } from '../game/sessionLoop'
 import type { Theme } from '../theme'
@@ -6,6 +7,7 @@ const GameScene = lazy(() => import('../game3d/GameScene'))
 
 export interface SceneProps {
   theme: Theme
+  mapId?: MapId
   shakeEnabled?: boolean
   connect: (draw: DrawScene | null) => void
   onFailure: () => void

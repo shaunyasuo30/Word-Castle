@@ -7,7 +7,7 @@ import type { Draw } from './Battle'
 import { masonry } from './masonry'
 
 it('supplies every character vertex with its own finish and tint', () => {
-  for (const build of [boots, cloak, dragonTail, plume, dragonHead, dragonTorso, wingFan, wingRoot, knight, carriage, dais, royalCannon]) {
+  for (const build of [boots, cloak, dragonTail, plume, dragonHead, ()=>dragonHead(true), dragonTorso, wingFan, ()=>wingFan(true), wingRoot, knight, carriage, dais, royalCannon]) {
     const mesh = build()
     const { position, finishData, color } = mesh.attributes
     expect(finishData.itemSize).toBe(3)

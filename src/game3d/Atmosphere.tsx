@@ -3,34 +3,39 @@ import { useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Color } from 'three'
 
-export default function Atmosphere({ day }: { day: boolean }) {
+export default function Atmosphere({ day,winter }: { day:boolean; winter:boolean }) {
   const rig = day ? lightRig.day : lightRig.night
   const aspect = useThree(state => state.size.width / state.size.height)
   const uniforms = useMemo(() => ({
     time: { value: 0 },
-    shallows: { value: new Color(rig.shallows) },
-    deep: { value: new Color(rig.deep) },
+    frozen: { value:winter },
+    shallows: { value: new Color(winter ? (day?'#99e2f5':'#275789') : rig.shallows) },
+    deep: { value: new Color(winter ? (day?'#5caedf':'#183566') : rig.deep) },
     sparkle: { value: new Color(rig.sparkle) },
-  }), [rig])
+  }), [rig,winter,day])
   useFrame(({ clock }) => { uniforms.time.value = clock.elapsedTime })
   return <>
     <mesh frustumCulled={false} renderOrder={-10}>
       <planeGeometry args={[2,2]} />
       <shaderMaterial depthWrite={false} depthTest={false}
-        uniforms={{ daylight: { value: day }, ratio: { value: aspect } }}
+        uniforms={{ frozen:{value:winter}, daylight: { value: day }, ratio: { value: aspect } }}
         vertexShader={`varying vec2 vUv;
           uniform float ratio;
           void main(){
             vUv = vec2(.5+(uv.x-.5)*min(1.,ratio/3.),uv.y);
             gl_Position=vec4(position.xy,1.,1.);
           }`}
-        fragmentShader={`uniform bool daylight;
+        fragmentShader={`uniform bool daylight, frozen;
           varying vec2 vUv;
           void main(){
             vec2 p = vec2(vUv.x*3.,1.-vUv.y);
             vec3 top = daylight ? vec3(.018,.135,.46) : vec3(.002,.005,.035);
             vec3 mid = daylight ? vec3(.15,.60,.92) : vec3(.02,.037,.26);
             vec3 horizon = daylight ? vec3(1.,.81,.52) : vec3(.41,.16,.37);
+            if(frozen) {
+              mid=daylight ? vec3(.19,.64,.98) : vec3(.013,.081,.25);
+              horizon=daylight ? vec3(.93,.99,1.) : vec3(.065,.41,.51);
+            }
             vec3 sky = mix(top,mid,smoothstep(0.,.29,p.y));
             sky = mix(sky,horizon,smoothstep(.20,.54,p.y));
             if (!daylight) {
@@ -72,14 +77,29 @@ export default function Atmosphere({ day }: { day: boolean }) {
             gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
           }`}
         fragmentShader={`varying vec2 water;
+          uniform bool frozen;
           uniform float time;
           uniform vec3 deep,shallows,sparkle;
           void main(){
             float x=water.x,y=water.y;
+            if(frozen) {
+              // Warp and shear the ice seams so the river breaks into irregular floes.
+              vec2 q=vec2(x*.82+y*.35,y*.51-x*.31);
+              q+=.24*sin(q.yx*1.72)+.06*sin(q.yx*4.6);
+              vec2 cell=floor(q), f=fract(q);
+              float facet=fract(sin(dot(cell,vec2(51.1,17.9)))*43758.);
+              float split=facet>.5 ? f.x-f.y : f.x+f.y-1.;
+              float seam=min(abs(split),min(f.x,1.-f.x));
+              vec3 ice=mix(deep,shallows,.32+.23*facet+.17*f.x+.1*step(0.,split));
+              float glint=1.-smoothstep(.0,.014+fwidth(seam),seam);
+              ice+=vec3(.09,.15,.19)*glint*(.28+.72*facet);
+              gl_FragColor=vec4(ice,1.);
+            } else {
             float wave=sin(40.*y+time*1.8+sin(x*3.+time))+sin(16.*y-time+x*1.7);
             float light=exp(-1.6*abs(x-2.35-.25*sin(y*8.+time)));
             vec3 base=mix(shallows,deep,smoothstep(-9.,4.,y+.18*wave));
             gl_FragColor=vec4(mix(base,sparkle,light*(.15+.46*smoothstep(1.,1.7,wave)))+.006*wave,1.);
+            }
             #include <colorspace_fragment>
           }`} />
     </mesh>

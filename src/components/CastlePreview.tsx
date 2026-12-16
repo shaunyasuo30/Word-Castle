@@ -1,3 +1,4 @@
+import { readMap } from '../game/maps'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Crown, Castle, Pause, Play } from 'lucide-react'
 import { GameEngine } from '../game/GameEngine'
@@ -8,6 +9,7 @@ import type { Theme } from '../theme'
 import SceneViewport from './SceneViewport'
 
 export default function CastlePreview({theme}: {theme: Theme}) {
+  const [mapId]=useState(readMap)
   const [failed,setFailed] = useState(false)
   const [paused,setPaused] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
   const [draw,setDraw] = useState<DrawScene | null>(null)
@@ -53,7 +55,7 @@ export default function CastlePreview({theme}: {theme: Theme}) {
         try {
           draw({time, engine, reduced:false, cacheBackground:true, dpr:eco?1:1.5,
             pose:{x,y:260+12*Math.sin(time*1.7),progress:.46,size:Math.min(151,aspect*87),hit:0,defeat:0,retreat:0,
-              wordNumber:1,color:'#1dd6aa',tilt:.055*Math.cos(time*.85)}})
+              boss:false,wordNumber:1,color:'#1dd6aa',tilt:.055*Math.cos(time*.85)}})
         } catch { failure(); return }
       }
       if (!paused) raf = requestAnimationFrame(tick)
@@ -64,7 +66,7 @@ export default function CastlePreview({theme}: {theme: Theme}) {
   return <div className="castle-portal">
     <div className="portal-crest" aria-hidden="true"><Crown size={24} strokeWidth={2.3}/></div>
     <div className="castle-preview" ref={host}>
-      {!failed && <SceneViewport theme={theme} connect={connect} onFailure={failure}/>}
+      {!failed && <SceneViewport mapId={mapId} theme={theme} connect={connect} onFailure={failure}/>}
       {(!draw || failed) && <div className="preview-loading"><Castle size={60}/>{failed?'Cần WebGL 2 để xem cảnh 3D':'Đang dựng lâu đài…'}</div>}
       {draw && !failed && <button type="button" onClick={() => setPaused(old=>!old)}
       aria-label={paused?'Phát hoạt cảnh':'Dừng hoạt cảnh'}>{paused?<Play size={17}/>:<Pause size={17}/>}</button>}

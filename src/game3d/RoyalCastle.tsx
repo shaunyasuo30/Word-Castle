@@ -10,10 +10,12 @@ import Atmosphere from './Atmosphere'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Bake the stationary scenery into a single vertex-coloured mesh.
-function landscape(day: boolean) {
+function landscape(day:boolean,winter:boolean) {
   const parts: BufferGeometry[] = []
   const {stone,cap:trim} = day ? lightRig.day : lightRig.night
-  const roof = day ? '#175580' : '#24224b'
+  const frost=day?'#effdff':'#b1dfff'
+  const ice=day?'#8fc8eb':'#5785bb'
+  const roof = winter ? '#184576' : day ? '#175580' : '#24224b'
   const gold = '#ffbf50'
   function add(shape: BufferGeometry, tint: string, x: number, y: number, z: number) {
     const geo = shape.index ? shape.toNonIndexed() : shape
@@ -60,6 +62,19 @@ function landscape(day: boolean) {
       const top = k === 2 ? 0 : base - .55 * r
       add(new CylinderGeometry(top, base, .9 * r, 10), k === 1 ? (day ? '#3683a0' : '#454883') : roof,
         x, h + r * (.45 + k * .9) + .16, z)
+      if (winter) {
+        const fraction=k===2 ? .94 : .65
+        const bottom=base+(top-base)*(1-fraction)
+        add(new CylinderGeometry(top+.008,bottom+.026,.9*r*fraction,10),frost,
+          x,h+.17+r*(k*.9+.9-.45*fraction),z)
+        if(k===0) {
+          for(let n=-3;n<=3;n++) {
+            const a=n*Math.PI/10
+            add(new ConeGeometry(.052,.19+.07*Math.cos(n*5),5).rotateZ(Math.PI),
+              ice,x+Math.sin(a)*base,h+.09,z+Math.cos(a)*base)
+          }
+        }
+      }
       for (let j=1;j<=2;j++) {
         const f = j/3
         const radius=base+(top-base)*f
@@ -87,23 +102,23 @@ function landscape(day: boolean) {
   }
   for (let i = -8; i <= 8; i++) {
     const h = 3.9 + Math.sin(i * 7.7) + Math.abs(i) * .3
-    add(new IcosahedronGeometry(1, 1).scale(4.5, h, 4), day ? '#759f96' : '#4b5289',
+    add(new IcosahedronGeometry(1, 1).scale(4.5, h, 4), winter ? ice : day ? '#759f96' : '#4b5289',
       i * 2.6, -2.9, -14)
   }
   for (let i = -5; i <= 5; i++) {
-    const h = 4.7 + Math.abs(i) * .98 + 1.9 * Math.sin(i * 4.8)
+    const h = (winter ? 6.15 : 4.7) + Math.abs(i) * .98 + 1.9 * Math.sin(i * 4.8)
     const mountain = new ConeGeometry(5.8,h,7).rotateY(i*.9)
     const snow = new ConeGeometry(1.8,h*.31,7).rotateY(i*.9)
     const lean = .22 * Math.sin(i*6.9)
     for (const shape of [mountain,snow]) shape.applyMatrix4(new Matrix4().makeShear(0,0,lean,0,0,0))
-    add(mountain, day ? '#6885b5' : '#343571', i*4.3,h/2-3,-18)
-    add(snow, day ? '#fff3da' : '#c5acd8', i*4.3+lean*h*.345,h*.845-3,-18)
+    add(mountain, winter ? (day?'#4777ae':'#254480') : day ? '#6885b5' : '#343571', i*4.3,h/2-3,-18)
+    add(snow, winter ? frost : day ? '#fff3da' : '#c5acd8', i*4.3+lean*h*.345,h*.845-3,-18)
   }
   for (const side of [-1, 1]) {
     for (let k = 0; k < 5; k++) {
       const z = -11 + k * 3
       const x = side * (9 - k * .87)
-      add(new IcosahedronGeometry(1, 1).scale(6, 2.3, 3), day ? '#82c383' : '#364b79', x, -1.55, z)
+      add(new IcosahedronGeometry(1, 1).scale(6, 2.3, 3), winter ? frost : day ? '#82c383' : '#364b79', x, -1.55, z)
       for (let j = 0; j < 12; j++) {
         const tx = x + side * (j - 7) * .49
         const height = 1.05 + .47 * Math.sin(k * 4 + j * 8 + side)
@@ -111,14 +126,16 @@ function landscape(day: boolean) {
         const base = .56 - .028*(tx-x)**2
         add(new CylinderGeometry(.06,.13,1.8,6),day ? '#7e4530' : '#30223f',tx,base-.58,tz)
         add(new IcosahedronGeometry(1,1).scale(.54*height,.13,.52*height),
-          day ? '#488459' : '#243455',tx+.09,base-.01,tz)
-        const color = day ? ['#185563', '#258177', '#55ac7d'] : ['#122346','#19365a','#315479']
+          winter ? ice : day ? '#488459' : '#243455',tx+.09,base-.01,tz)
+        const color = winter ? ['#123f5c','#267496',frost] : day ? ['#185563', '#258177', '#55ac7d'] : ['#122346','#19365a','#315479']
         for (let n = 0; n < 3; n++) {
+          if(winter && n<2) add(new CylinderGeometry(.045*height,(.455-n*.105)*height,.14*height,7,1,true),
+            frost,tx,base+.23+height*n*.37,tz)
           add(new ConeGeometry(height * (.49 - n * .105), height, 7), color[n],
             tx, base + .17 + height*(.5+n*.37), tz)
         }
         if (j < 4) add(new IcosahedronGeometry(.35 + .15*Math.sin(j*7),1),
-          day ? '#b9d85c' : '#32848e',tx-.62*side,-.11,z+.3)
+          winter ? frost : day ? '#b9d85c' : '#32848e',tx-.62*side,-.11,z+.3)
       }
     }
     tower(side * 8.6, -6, 3.15, .9)
@@ -161,16 +178,16 @@ function landscape(day: boolean) {
   return mergeGeometries(parts)
 }
 
-export default function RoyalCastle({ day }: { day: boolean }) {
+export default function RoyalCastle({ day,winter }: { day:boolean; winter:boolean }) {
   const rig = day ? lightRig.day : lightRig.night
-  const scenery = useMemo(() => landscape(day), [day])
+  const scenery = useMemo(() => landscape(day,winter), [day,winter])
   useEffect(() => () => scenery.dispose(), [scenery])
   return <>
-    <fog attach="fog" args={[rig.mist,rig.near,rig.far]} />
+    <fog attach="fog" args={[winter ? (day ? "#bbe7ff" : "#728cc9") : rig.mist,rig.near,rig.far]} />
     <mesh>
       <primitive object={scenery} attach="geometry" />
       <meshLambertMaterial vertexColors flatShading />
     </mesh>
-    <Atmosphere day={day} />
+    <Atmosphere winter={winter} day={day} />
   </>
 }

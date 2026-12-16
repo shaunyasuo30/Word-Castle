@@ -1,7 +1,7 @@
 import { dragonEffects, paintedMaterial } from './lighting'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Group, PerspectiveCamera } from 'three'
+import { Group, Mesh, PerspectiveCamera } from 'three'
 import type { GameEngine } from '../game/GameEngine'
 import { FIELD } from '../game/config'
 import type { DragonPose } from '../game/dragonFlight'
@@ -24,13 +24,17 @@ function place(actor: Group, camera: PerspectiveCamera, x: number, y: number, de
 export default function Actors({ frame, night }: { frame: RefObject<ActorFrame>; night:boolean }) {
   const dragon = useRef<Group>(null)
   const head = useRef<Group>(null)
+  const face = useRef<Mesh>(null)
+  const fans = useRef<(Mesh|null)[]>([])
   const jaw = useRef<Group>(null)
   const station = useRef<Group>(null)
   const wings = useRef<Group>(null)
   const parts = useMemo(() => ({
+    crown: dragonHead(true), torn: wingFan(true),
     head: dragonHead(), body: dragonTorso(), arm: wingRoot(), fan: wingFan(), tail: dragonTail(),
   }), [])
   const flexWing = useMemo(()=>bendWing(parts.fan),[parts])
+  const flexTorn = useMemo(()=>bendWing(parts.torn),[parts])
   const flexTail = useMemo(()=>bendTail(parts.tail),[parts])
   const effects = useMemo(dragonEffects,[])
   const skin = useMemo(()=>paintedMaterial(night,effects),[night,effects])
@@ -79,7 +83,11 @@ export default function Actors({ frame, night }: { frame: RefObject<ActorFrame>;
       wing.rotation.z = side*motion.shoulder
       wing.rotation.y = side*motion.sweep
     })
-    flexWing(motion)
+    if (face.current) face.current.geometry=pose.boss ? parts.crown : parts.head
+    for (const fan of fans.current) if (fan) fan.geometry=pose.boss ? parts.torn : parts.fan
+    effects.pulse.value=pose.boss ? (reduced ? .48 : .53+.38*Math.sin(time*3)) : 0
+    if (pose.boss) flexTorn(motion)
+    else flexWing(motion)
     flexTail(time,motion.phase,-facing)
   })
 
@@ -90,7 +98,7 @@ export default function Actors({ frame, night }: { frame: RefObject<ActorFrame>;
     <group ref={dragon} visible={false}>
       <mesh geometry={parts.body} material={skin} />
       <group ref={head} position={[0,.132,.56]}>
-        <mesh geometry={parts.head} material={skin} />
+        <mesh ref={face} geometry={parts.head} material={skin} />
         <group ref={jaw} position={[0,-.22,.12]}>
           <mesh position={[0,-.045,.25]} scale={[.274,.08,.265]}>
             <icosahedronGeometry args={[1,1]} /><meshLambertMaterial color="#f4b859" />
@@ -101,7 +109,7 @@ export default function Actors({ frame, night }: { frame: RefObject<ActorFrame>;
         {[-1,1].map(side => <group key={side} position-x={side*.27} scale-x={side}>
           <mesh geometry={parts.arm} material={skin} />
           <group position={[.78,.28,0]}>
-            <mesh frustumCulled={false} geometry={parts.fan} material={skin} />
+            <mesh ref={mesh=>{fans.current[side===1?1:0]=mesh}} frustumCulled={false} geometry={parts.fan} material={skin} />
           </group>
         </group>)}
       </group>

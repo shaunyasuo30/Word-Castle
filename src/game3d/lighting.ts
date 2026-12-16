@@ -17,11 +17,15 @@ export const lightRig = {
 
 // Vertex finish data lets metal, scales and inlays share a draw call.
 export function dragonEffects() {
-  return { center: {value:new Vector3()}, radius: {value:1}, strike: {value:0}, dissolve: {value:0}, heat: {value:0} }
+  return { pulse:{value:0}, center: {value:new Vector3()}, radius: {value:1}, strike: {value:0}, dissolve: {value:0}, heat: {value:0} }
 }
 
 const dragonLight = `
   vec3 p = (-vViewPosition-center)/radius;
+  if (pulse>0. && diffuseColor.b>diffuseColor.r && diffuseColor.r>.09) {
+    float ridge=smoothstep(.15,.95,1.-abs(dot(normal,eyeDir)));
+    outgoingLight+=vec3(.42,.07,.88)*pulse*(.14+.86*ridge);
+  }
   float hot = max(0.,1.-length((p.xy-vec2(0.,-.15))*vec2(1.8,2.6)));
   outgoingLight += vec3(1.8,.64,.06)*strike*hot;
   outgoingLight += vec3(1.4,.23,.018)*heat*hot*hot;
@@ -41,7 +45,7 @@ export function paintedMaterial(night:boolean, effects?:ReturnType<typeof dragon
   material.onBeforeCompile = shader => {
     if (effects) {
       Object.assign(shader.uniforms,effects)
-      shader.fragmentShader = 'uniform vec3 center; uniform float radius, strike, dissolve, heat;\n'+shader.fragmentShader
+      shader.fragmentShader = 'uniform vec3 center; uniform float radius, strike, dissolve, heat, pulse;\n'+shader.fragmentShader
     }
     shader.uniforms.edgeLight = {value:new Color(rig.edge)}
     shader.vertexShader = 'attribute vec3 finishData; varying vec3 vFinish;\n'+
