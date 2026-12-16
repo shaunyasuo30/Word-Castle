@@ -69,3 +69,20 @@ it('restores vocabulary, statistics, history and settings only after validation'
   expect(() => backupStorage.restore(JSON.stringify(invalid))).toThrow()
   expect(localStorage.getItem('word-castle:vocabulary:v1')).toBe(before)
 })
+
+it('restores old IELTS backups with progress linked to the new topic', () => {
+  const id = 'sample-ielts-01'
+  const item = { id: id + '-forked', word: 'forked', meaning: 'chẻ nhánh, có hình chạc' }
+  const old = { id, name: 'Từ vựng IELTS 01', words: [item] }
+  const backup = JSON.parse(backupStorage.export())
+  backup.vocabulary = [old]
+  backup.stats = { [statsId(id, item.id)]: {
+    setId: id, wordId: item.id, word: item.word, meaning: item.meaning,
+    seen: 3, completed: 2, missed: 1, correctAttempts: 12, wrongAttempts: 2, lastPlayedAt: '2026-12-16',
+  } }
+  const sets = backupStorage.restore(JSON.stringify(backup))
+  expect(sets).toHaveLength(83)
+  const topic = sets.find(s => s.words.some(w => w.word === item.word))!
+  const key = statsId(topic.id, topic.id + '-forked')
+  expect(learningStatsStorage.load()[key]).toMatchObject({ seen: 3, completed: 2, missed: 1 })
+})

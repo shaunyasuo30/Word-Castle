@@ -1,9 +1,10 @@
+import { isLegacyIelts, originalTopic, personalId } from './ieltsMigration'
 import type { VocabularySet } from '../types/vocabulary'
 import { basicSet, ieltsSets, initialSets, topicSets } from '../data/sampleSets'
 
 const STORAGE_KEY = 'word-castle:vocabulary:v1'
 const SAMPLE_MIGRATION_KEY = 'word-castle:samples:v2'
-export const IELTS_MIGRATION_KEY = 'word-castle:ielts:v1'
+export const IELTS_MIGRATION_KEY = 'word-castle:ielts:v2'
 
 export const demoSet = basicSet
 
@@ -17,6 +18,16 @@ export function isSet(value: unknown): value is VocabularySet {
     )
 }
 
+export function upgradeIelts(sets: VocabularySet[]): VocabularySet[] {
+  const retained = sets.flatMap(set => {
+    if (!isLegacyIelts(set.id)) return [set]
+    const words = set.words.filter(item => item.dictionary || !originalTopic(set.id, item))
+    return words.length ? [{ id: personalId(set.id), name: `${set.name} · Từ cá nhân`, words }] : []
+  })
+  const ids = new Set(retained.map(set => set.id))
+  return [...retained, ...ieltsSets.filter(set => !ids.has(set.id))]
+}
+
 export const vocabularyStorage = {
   load(): VocabularySet[] {
     try {
@@ -28,9 +39,9 @@ export const vocabularyStorage = {
       const addTopics = localStorage.getItem(SAMPLE_MIGRATION_KEY) !== '1'
       const addIelts = localStorage.getItem(IELTS_MIGRATION_KEY) !== '1'
       if (!addTopics && !addIelts) return saved
-      const additions = [...(addTopics ? topicSets : []), ...(addIelts ? ieltsSets : [])]
       const savedIds = new Set(saved.map(set => set.id))
-      const merged = [...saved, ...additions.filter(sample => !savedIds.has(sample.id))]
+      const sets = addTopics ? [...saved, ...topicSets.filter(set => !savedIds.has(set.id))] : saved
+      const merged = addIelts ? upgradeIelts(sets) : sets
       if (saved.length !== parsed.length) return merged
       try {
         vocabularyStorage.save(merged)

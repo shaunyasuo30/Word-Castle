@@ -6,7 +6,7 @@ Dự án dùng React, TypeScript, Vite, Three.js và WebGL 2. Bộ từ, lịch 
 
 ## Tính năng
 
-- Sáu bộ từ cơ bản và 69 bộ Từ vựng IELTS (1.363 từ, tối đa 20 từ mỗi bộ). Tìm “IELTS” trong màn hình chọn bộ từ. Các bộ IELTS được bổ sung một lần vào kho hiện có và có thể sửa hoặc xóa.
+- Sáu bộ từ cơ bản và 83 bộ IELTS theo chủ đề (1.363 từ). Tìm “IELTS” trong màn hình chọn bộ từ. Các bộ IELTS được bổ sung một lần vào kho hiện có và có thể sửa hoặc xóa.
 - Tra từ tiếng Anh trong **Kho từ vựng**: hiện nghĩa tiếng Việt, phiên âm, phát âm, loại từ, định nghĩa và ví dụ. Có thể thêm kết quả vào bộ từ đang học.
 - Nhiều chế độ luyện, mức khó, điểm, combo, thống kê và ôn lại từ sai.
 - Giọng UK/US, bản ghi phát âm khi có, giọng đọc của trình duyệt khi cần; có nút nghe lại và nghe chậm.

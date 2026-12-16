@@ -1,5 +1,6 @@
+import { isLegacyIelts } from './ieltsMigration'
 import type { VocabularySet } from '../types/vocabulary'
-import { IELTS_MIGRATION_KEY, isSet, vocabularyStorage } from './vocabularyStorage'
+import { IELTS_MIGRATION_KEY, isSet, upgradeIelts, vocabularyStorage } from './vocabularyStorage'
 import { HISTORY_KEY, gameHistoryStorage, isGameHistoryEntry, isHistorySummary, summarizeGames, type GameHistoryEntry, type HistorySummary } from './gameHistoryStorage'
 import { STATS_KEY, isLearningStats, learningStatsStorage, type LearningStats } from './learningStatsStorage'
 
@@ -83,6 +84,9 @@ export const backupStorage = {
     try { parsed = JSON.parse(text) } catch { throw new Error('Tệp sao lưu không phải JSON hợp lệ.') }
     if (!isBackup(parsed)) throw new Error('Tệp sao lưu không đúng phiên bản hoặc chứa dữ liệu không hợp lệ.')
     const backup = parsed
+    if (backup.vocabulary.some(set => isLegacyIelts(set.id))) {
+      backup.vocabulary = upgradeIelts(backup.vocabulary)
+    }
     const writes: Record<string, string | null> = {
       [VOCABULARY_KEY]: JSON.stringify(backup.vocabulary),
       [SAMPLE_MARKER_KEY]: '1',

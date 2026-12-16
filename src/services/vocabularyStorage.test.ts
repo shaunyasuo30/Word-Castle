@@ -29,17 +29,16 @@ it('adds new sample sets once without replacing previously saved words', () => {
   expect(loadedAgain[0]).toEqual(custom)
 })
 
-it('ships all 1363 unique IELTS words in 69 playable sets', () => {
+it('ships all 1363 unique IELTS words in 83 thematic sets', () => {
   const sets = vocabularyStorage.load().filter(set => set.id.startsWith('sample-ielts-'))
-  expect(sets).toHaveLength(69)
-  expect(sets.slice(0, 68).every(set => set.words.length === 20)).toBe(true)
-  expect(sets[68].words).toHaveLength(3)
-  expect(new Set(sets.map(set => set.id)).size).toBe(69)
+  expect(sets).toHaveLength(83)
+  expect(sets.every(set => set.id.startsWith('sample-ielts-topic-'))).toBe(true)
+  expect(new Set(sets.map(set => set.name)).size).toBe(83)
+  expect(new Set(sets.map(set => set.id)).size).toBe(83)
   const words = sets.flatMap(set => set.words)
   expect(new Set(words.map(item => item.word)).size).toBe(1363)
   expect(words.every(item => item.meaning.length <= 100)).toBe(true)
-  expect(words[0].word).toBe('forked')
-  expect(words.at(-1)?.word).toBe('compression')
+  expect(sets.find(set => set.name === 'IELTS · Thiên văn và vũ trụ')?.words.map(w => w.word)).toContain('comet')
 })
 
 it('upgrades an existing library once without restoring deleted topics or overwriting edits', () => {
@@ -47,9 +46,27 @@ it('upgrades an existing library once without restoring deleted topics or overwr
   localStorage.setItem('word-castle:samples:v2', '1')
   localStorage.setItem('word-castle:vocabulary:v1', JSON.stringify([edited]))
   const sets = vocabularyStorage.load()
-  expect(sets).toHaveLength(69)
+  expect(sets).toHaveLength(83)
   expect(sets[0]).toEqual(edited)
   expect(vocabularyStorage.load()).toEqual(sets)
   vocabularyStorage.save(sets.slice(1))
   expect(vocabularyStorage.load()).toEqual(sets.slice(1))
+})
+
+it('replaces numbered IELTS sets once and keeps personal edits', () => {
+  const old = Array.from({ length: 69 }, (_, i) => ({
+    id: 'sample-ielts-' + String(i + 1).padStart(2, '0'), name: 'Old', words: [] as typeof ieltsSets[number]['words'],
+  }))
+  old[0].words = [
+    { id: 'sample-ielts-01-forked', word: 'forked', meaning: 'chẻ nhánh, có hình chạc' },
+    { id: 'sample-ielts-01-swoop', word: 'swoop', meaning: 'nghĩa của tôi' },
+    { id: 'custom', word: 'hello', meaning: 'xin chào' },
+  ]
+  localStorage.setItem('word-castle:ielts:v1', '1')
+  localStorage.setItem('word-castle:samples:v2', '1')
+  localStorage.setItem('word-castle:vocabulary:v1', JSON.stringify(old))
+  const sets = vocabularyStorage.load()
+  expect(sets.slice(1)).toEqual(ieltsSets)
+  expect(sets[0].words).toEqual(old[0].words.slice(1))
+  expect(vocabularyStorage.load()).toEqual(sets)
 })

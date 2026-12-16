@@ -1,4 +1,5 @@
 import type { VocabularySet } from '../types/vocabulary'
+import { isLegacyIelts, originalTopic, personalId } from './ieltsMigration'
 import type { WordResult } from '../game/types'
 
 export const STATS_KEY = 'word-castle:stats:v1'
@@ -47,7 +48,18 @@ export const learningStatsStorage = {
       const parsed: unknown = JSON.parse(raw)
       if (!parsed || typeof parsed !== 'object') return {}
       const data = parsed as { version?: unknown; words?: unknown }
-      return data.version === 1 && isLearningStats(data.words) ? data.words : {}
+      if (data.version !== 1 || !isLearningStats(data.words)) return {}
+      for (const [key, entry] of Object.entries(data.words)) {
+        if (!isLegacyIelts(entry.setId)) continue
+        const topic = originalTopic(entry.setId, { ...entry, id: entry.wordId })
+        const setId = topic?.setId ?? personalId(entry.setId)
+        const wordId = topic?.wordId ?? entry.wordId
+        const target = statsId(setId, wordId)
+        if (data.words[target]) continue
+        data.words[target] = { ...entry, setId, wordId }
+        delete data.words[key]
+      }
+      return data.words
     } catch { return {} }
   },
 
