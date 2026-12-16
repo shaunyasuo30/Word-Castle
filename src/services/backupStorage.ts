@@ -1,5 +1,5 @@
 import type { VocabularySet } from '../types/vocabulary'
-import { isSet, vocabularyStorage } from './vocabularyStorage'
+import { IELTS_MIGRATION_KEY, isSet, vocabularyStorage } from './vocabularyStorage'
 import { HISTORY_KEY, gameHistoryStorage, isGameHistoryEntry, isHistorySummary, summarizeGames, type GameHistoryEntry, type HistorySummary } from './gameHistoryStorage'
 import { STATS_KEY, isLearningStats, learningStatsStorage, type LearningStats } from './learningStatsStorage'
 
@@ -86,6 +86,7 @@ export const backupStorage = {
     const writes: Record<string, string | null> = {
       [VOCABULARY_KEY]: JSON.stringify(backup.vocabulary),
       [SAMPLE_MARKER_KEY]: '1',
+      [IELTS_MIGRATION_KEY]: '1',
       [STATS_KEY]: JSON.stringify({ version: 1, words: backup.stats }),
       [HISTORY_KEY]: JSON.stringify({ version: 1, games: backup.history.slice(0, 50),
         summary: backup.historySummary ?? summarizeGames(backup.history) }),

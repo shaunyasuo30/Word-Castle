@@ -1,4 +1,5 @@
 import type { VocabularySet } from '../types/vocabulary'
+import ieltsWords from './ielts.json'
 
 export const MAX_WORDS_PER_SET = 500
 
@@ -78,4 +79,12 @@ export const topicSets: VocabularySet[] = [
   ]),
 ]
 
-export const initialSets: VocabularySet[] = [basicSet, ...topicSets]
+const ieltsSetSize = 20
+export const ieltsSets: VocabularySet[] = []
+for (let start = 0; start < ieltsWords.length; start += ieltsSetSize) {
+  const number = String(ieltsSets.length + 1).padStart(2, '0')
+  const entries = ieltsWords.slice(start, start + ieltsSetSize)
+  ieltsSets.push(sample(`ielts-${number}`, `Từ vựng IELTS ${number}`, entries.map(([word, meaning]) => [word, meaning])))
+}
+
+export const initialSets: VocabularySet[] = [basicSet, ...topicSets, ...ieltsSets]

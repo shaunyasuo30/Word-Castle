@@ -1,8 +1,9 @@
 import type { VocabularySet } from '../types/vocabulary'
-import { basicSet, initialSets, topicSets } from '../data/sampleSets'
+import { basicSet, ieltsSets, initialSets, topicSets } from '../data/sampleSets'
 
 const STORAGE_KEY = 'word-castle:vocabulary:v1'
 const SAMPLE_MIGRATION_KEY = 'word-castle:samples:v2'
+export const IELTS_MIGRATION_KEY = 'word-castle:ielts:v1'
 
 export const demoSet = basicSet
 
@@ -24,11 +25,15 @@ export const vocabularyStorage = {
       const parsed: unknown = JSON.parse(raw)
       if (!Array.isArray(parsed)) return initialSets
       const saved = parsed.filter(isSet)
-      if (localStorage.getItem(SAMPLE_MIGRATION_KEY) === '1') return saved
-      const merged = [...saved, ...topicSets.filter(sample => !saved.some(set => set.id === sample.id))]
+      const addTopics = localStorage.getItem(SAMPLE_MIGRATION_KEY) !== '1'
+      const addIelts = localStorage.getItem(IELTS_MIGRATION_KEY) !== '1'
+      if (!addTopics && !addIelts) return saved
+      const additions = [...(addTopics ? topicSets : []), ...(addIelts ? ieltsSets : [])]
+      const savedIds = new Set(saved.map(set => set.id))
+      const merged = [...saved, ...additions.filter(sample => !savedIds.has(sample.id))]
+      if (saved.length !== parsed.length) return merged
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-        localStorage.setItem(SAMPLE_MIGRATION_KEY, '1')
+        vocabularyStorage.save(merged)
       } catch { /* Keep the merged sets for this session. */ }
       return merged
     } catch {
@@ -37,7 +42,10 @@ export const vocabularyStorage = {
   },
   save(sets: VocabularySet[]): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sets))
-    try { localStorage.setItem(SAMPLE_MIGRATION_KEY, '1') }
+    try {
+      localStorage.setItem(SAMPLE_MIGRATION_KEY, '1')
+      localStorage.setItem(IELTS_MIGRATION_KEY, '1')
+    }
     catch { /* Saved sets remain available even if the marker cannot be written. */ }
   },
 }
